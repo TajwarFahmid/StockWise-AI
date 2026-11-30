@@ -1,0 +1,107 @@
+{
+  "model_name": "Time-Series LightGBM (Model 2 \u2014 InventoryPrediction.ipynb)",
+  "target_transform": "log1p(sales) -> expm1(max(0, pred_log))",
+  "train_rows": 545818,
+  "val_rows": 11872,
+  "n_stores": 53,
+  "n_families": 14,
+  "val_start": "2017-07-31",
+  "val_end": "2017-08-15",
+  "train_start": "2015-06-01",
+  "dropped_store": 52,
+  "best_iteration": 1373,
+  "hyperparameters": {
+    "n_estimators": 1500,
+    "learning_rate": 0.05,
+    "num_leaves": 63,
+    "subsample_for_bin": 50000,
+    "early_stopping_rounds": 50,
+    "random_state": 42
+  },
+  "benchmarks": [
+    {
+      "model": "LightGBM time-series",
+      "rmsle": 0.25489,
+      "wape": 0.12214,
+      "bias": 0.01913
+    },
+    {
+      "model": "LightGBM v1 (no sales history)",
+      "rmsle": 0.30176,
+      "wape": 0.14322,
+      "bias": -0.02048
+    },
+    {
+      "model": "Weekday average (last 3 same weekdays)",
+      "rmsle": 0.3205,
+      "wape": 0.17683,
+      "bias": 0.01505
+    },
+    {
+      "model": "28-day rolling average (flat)",
+      "rmsle": 0.34103,
+      "wape": 0.20537,
+      "bias": 0.02707
+    },
+    {
+      "model": "Seasonal naive (same weekday, 3 wks ago)",
+      "rmsle": 0.37169,
+      "wape": 0.19092,
+      "bias": -0.01911
+    },
+    {
+      "model": "OLS linear regression",
+      "rmsle": 0.47803,
+      "wape": 0.29438,
+      "bias": -0.03954
+    }
+  ],
+  "feature_importance_splits": {
+    "store_nbr": 16094,
+    "dom": 7711,
+    "month": 7668,
+    "sales_lag_28": 5234,
+    "sales_lag_35": 5194,
+    "sales_roll_mean_28": 5107,
+    "sales_lag_21": 4847,
+    "family": 4534,
+    "sales_roll_std_7": 4416,
+    "dow": 3954,
+    "sales_lag_16": 3747,
+    "sales_roll_mean_7": 3493,
+    "promo_roll_7": 3451,
+    "sales_lag_17": 3253,
+    "onpromotion": 2366,
+    "promo_lead_1": 1376,
+    "promo_lag_1": 1164,
+    "any_holiday": 1142,
+    "is_month_end": 150,
+    "is_payday": 129,
+    "is_payday_15": 81,
+    "is_weekend": 15
+  },
+  "feature_importance_mean_abs_shap": {
+    "sales_lag_28": 0.33049,
+    "sales_lag_21": 0.31267,
+    "sales_roll_mean_28": 0.22996,
+    "sales_lag_35": 0.16545,
+    "sales_roll_mean_7": 0.16312,
+    "family": 0.06402,
+    "dom": 0.05354,
+    "dow": 0.05271,
+    "onpromotion": 0.05127,
+    "store_nbr": 0.04864,
+    "sales_lag_16": 0.04583,
+    "month": 0.0167,
+    "sales_roll_std_7": 0.01425,
+    "any_holiday": 0.01053,
+    "promo_roll_7": 0.00963,
+    "sales_lag_17": 0.00893,
+    "promo_lead_1": 0.00489,
+    "is_payday": 0.00438,
+    "promo_lag_1": 0.00354,
+    "is_weekend": 0.00258,
+    "is_month_end": 0.00193,
+    "is_payday_15": 0.0003
+  }
+}
