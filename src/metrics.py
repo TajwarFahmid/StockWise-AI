@@ -146,7 +146,9 @@ def compute_forecast_metrics(
 
     # sMAPE (bounded 0-200%, safe when sales == 0)
     denom_s = np.abs(yt) + np.abs(yp)
-    smape = float(np.mean(np.where(denom_s > 0, 2.0 * abs_err / denom_s, 0.0)))
+    smape_arr = np.zeros_like(abs_err, dtype=float)
+    np.divide(2.0 * abs_err, denom_s, out=smape_arr, where=denom_s > 0)
+    smape = float(np.mean(smape_arr))
 
     # Relative % error on positive sales rows
     pos = yt > 0
@@ -238,7 +240,9 @@ def compute_forecast_metrics(
         b_excess = float(np.maximum(0.0, yb - yt).sum())
         b_fill = float(np.minimum(yt, yb).sum() / actual_sum) if actual_sum > 0 else 0.0
         b_denom_s = np.abs(yt) + np.abs(yb)
-        b_smape = float(np.mean(np.where(b_denom_s > 0, 2.0 * b_abs_err / b_denom_s, 0.0)))
+        b_smape_arr = np.zeros_like(b_abs_err, dtype=float)
+        np.divide(2.0 * b_abs_err, b_denom_s, out=b_smape_arr, where=b_denom_s > 0)
+        b_smape = float(np.mean(b_smape_arr))
         b_within_15 = float(np.mean((b_abs_err[pos] / yt[pos]) <= 0.15)) if np.any(pos) else 0.0
 
         win_rate = float(np.mean(abs_err < b_abs_err))

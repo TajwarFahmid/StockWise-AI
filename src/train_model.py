@@ -1,4 +1,11 @@
-"""Reproduce InventoryPrediction.ipynb and export model + exact TreeSHAP artifacts.
+"""Reproduce InventoryPrediction.ipynb and export model, TreeSHAP, and full multi-metric evaluations.
+
+Evaluates all 6 models on easy-to-explain operational & statistical metrics:
+- Forecast Accuracy (1 - WAPE), MAE (units/day), RMSE (units/day), Typical % Error (MdAPE),
+  Balanced % Error (sMAPE), MASE, R^2, WAPE, RMSLE, Bias
+- Inventory & Operations Impact: Uncushioned Fill Rate (%), Unmet Demand / Stockout-Risk Units,
+  Excess / Overstock Units, Within +-15% Hit Rate (%), Severe Under/Over Rates,
+  Head-to-Head Win Rate vs. Simple Baseline, and Forecast Value Added (FVA)
 
 Run from project root:
     python -m src.train_model
@@ -28,20 +35,7 @@ from src.config import (
     VAL_SHAP_PARQUET,
     VAL_START,
 )
-
-
-def _rmsle_u(y_true: np.ndarray, p: np.ndarray) -> float:
-    return float(np.sqrt(np.mean((np.log1p(np.maximum(0.0, p)) - np.log1p(y_true)) ** 2)))
-
-
-def _wape_u(y_true: np.ndarray, p: np.ndarray) -> float:
-    denom = float(y_true.sum())
-    return float(np.abs(y_true - p).sum() / denom) if denom > 0 else 0.0
-
-
-def _bias_u(y_true: np.ndarray, p: np.ndarray) -> float:
-    denom = float(y_true.sum())
-    return float((p.sum() - y_true.sum()) / denom) if denom > 0 else 0.0
+from src.metrics import METRIC_GLOSSARY, compute_forecast_metrics
 
 
 def build_modeling_table(raw_dir: Path = RAW_DATA_DIR) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -103,7 +97,7 @@ def build_modeling_table(raw_dir: Path = RAW_DATA_DIR) -> tuple[pd.DataFrame, pd
     df[flags] = df[flags].fillna(0).astype(int)
 
     # Calendar columns
-    df["dow"] = df["date"].dt.dayofweek
+    df["dow"] = df["date"].dt.day_of_week
     df["month"] = df["date"].dt.month
     df["dom"] = df["date"].dt.day
 
@@ -176,8 +170,47 @@ def compute_eda_payload(df: pd.DataFrame) -> dict:
     }
 
 
+def _segment_scorecards(val_export: pd.DataFrame) -> dict[str, list[dict]]:
+    """Compute multi-metric scorecards across day types and store types."""
+    day_segments = []
+    seg_masks = [
+        ("All Validation Days", np.ones(len(val_export), dtype=bool)),
+        ("Normal Weekdays", (val_export["any_holiday"] == 0) & (val_export["is_weekend"] == 0) & (val_export["is_payday"] == 0)),
+        ("Weekends (Sat–Sun)", val_export["is_weekend"] == 1),
+        ("Holidays / Events", val_export["any_holiday"] == 1),
+        ("Ecuador Paydays (15th / Month-End)", val_export["is_payday"] == 1),
+    ]
+    for label, mask in seg_masks:
+        sub = val_export[mask]
+        if len(sub) == 0:
+            continue
+        m = compute_forecast_metrics(
+            sub["sales"].to_numpy(),
+            sub["pred"].to_numpy(),
+            y_baseline=sub["baseline"].to_numpy(),
+            y_seasonal_naive=sub["sales_lag_21"].to_numpy(),
+        )
+        m["segment"] = label
+        day_segments.append(m)
+
+    store_type_segments = []
+    for st_type, sub in val_export.groupby("store_type"):
+        m = compute_forecast_metrics(
+            sub["sales"].to_numpy(),
+            sub["pred"].to_numpy(),
+            y_baseline=sub["baseline"].to_numpy(),
+            y_seasonal_naive=sub["sales_lag_21"].to_numpy(),
+        )
+        m["store_type"] = str(st_type)
+        m["n_stores"] = int(sub["store_nbr"].nunique())
+        store_type_segments.append(m)
+    store_type_segments.sort(key=lambda r: r["store_type"])
+
+    return {"by_day_type": day_segments, "by_store_type": store_type_segments}
+
+
 def train_and_export(raw_dir: Path = RAW_DATA_DIR) -> dict:
-    """Train OLS, Baseline LGBM, and Time-Series LGBM; export model, forecasts, EDA, and TreeSHAP."""
+    """Train OLS, Baseline LGBM, and Time-Series LGBM; export full multi-metric benchmarks + TreeSHAP."""
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -239,7 +272,6 @@ def train_and_export(raw_dir: Path = RAW_DATA_DIR) -> dict:
         | (ts_df["local_holiday"] == 1)
     ).astype(int)
 
-    # Keep metadata copy aligned by index before dropping columns from modeling view
     meta_cols = ["city", "state", "store_type", "cluster", "oil_price", "national_holiday", "regional_holiday", "local_holiday"]
     meta_df = ts_df[meta_cols].copy()
 
@@ -300,34 +332,59 @@ def train_and_export(raw_dir: Path = RAW_DATA_DIR) -> dict:
     print(f"    Time-Series LightGBM Validation RMSLE: {ts_rmsle:.5f} (best_iter={ts_model.best_iteration_})")
 
     # ---- Exact TreeSHAP contributions via LightGBM native pred_contrib ----
-    print("5/5 Computing exact LightGBM TreeSHAP attributions and exporting artifacts...")
+    print("5/5 Computing exact TreeSHAP & comprehensive multi-metric benchmarks...")
     shap_matrix = ts_model.predict(X_val_ts, pred_contrib=True)
-    # shape = (n_val, len(TS_FEATURE_COLS) + 1); last column is expected base value in log1p space
     shap_values = shap_matrix[:, :-1]
     shap_base = shap_matrix[:, -1]
 
-    # Build benchmark comparison table (6 models, matching notebook)
-    y_true = model_df.loc[val_mask_ts, "sales"].values
+    y_true = model_df.loc[val_mask_ts, "sales"].to_numpy(dtype=float)
     lags = model_df.loc[val_mask_ts, ["sales_lag_21", "sales_lag_28", "sales_lag_35"]]
+    y_seasonal_naive = lags["sales_lag_21"].to_numpy(dtype=float)
+    y_weekday_base = lags.mean(axis=1).to_numpy(dtype=float)
+
     pred_dict = {
         "LightGBM time-series": np.expm1(ts_val_preds_log),
         "LightGBM v1 (no sales history)": np.expm1(base_val_preds_log),
-        "Weekday average (last 3 same weekdays)": lags.mean(axis=1).values,
-        "28-day rolling average (flat)": model_df.loc[val_mask_ts, "sales_roll_mean_28"].values,
-        "Seasonal naive (same weekday, 3 wks ago)": lags["sales_lag_21"].values,
+        "Weekday average (last 3 same weekdays)": y_weekday_base,
+        "28-day rolling average (flat)": model_df.loc[val_mask_ts, "sales_roll_mean_28"].to_numpy(dtype=float),
+        "Seasonal naive (same weekday, 3 wks ago)": y_seasonal_naive,
         "OLS linear regression": np.expm1(ols_val_preds_log),
     }
+
     benchmarks = []
     for name, preds in pred_dict.items():
+        m = compute_forecast_metrics(
+            y_true=y_true,
+            y_pred=preds,
+            y_baseline=y_weekday_base,
+            y_seasonal_naive=y_seasonal_naive,
+        )
         benchmarks.append(
             {
                 "model": name,
-                "rmsle": round(_rmsle_u(y_true, preds), 5),
-                "wape": round(_wape_u(y_true, preds), 5),
-                "bias": round(_bias_u(y_true, preds), 5),
+                "forecast_accuracy_pct": m["forecast_accuracy_pct"],
+                "wape": m["wape"],
+                "wape_pct": m["wape_pct"],
+                "mae_units": m["mae_units"],
+                "rmse_units": m["rmse_units"],
+                "smape_pct": m["smape_pct"],
+                "mdape_pct": m["mdape_pct"],
+                "mase": m["mase"],
+                "r2": m["r2"],
+                "rmsle": m["rmsle"],
+                "bias": m["bias"],
+                "bias_pct": m["bias_pct"],
+                "fill_rate_pct": m["fill_rate_pct"],
+                "unmet_demand_units": m["unmet_demand_units"],
+                "excess_units": m["excess_units"],
+                "within_15_pct_rate": m["within_15_pct_rate"],
+                "within_20_pct_rate": m["within_20_pct_rate"],
+                "severe_under_rate_pct": m["severe_under_rate_pct"],
+                "severe_over_rate_pct": m["severe_over_rate_pct"],
+                "win_rate_vs_baseline_pct": m["win_rate_vs_baseline_pct"],
             }
         )
-    benchmarks.sort(key=lambda r: r["rmsle"])
+    benchmarks.sort(key=lambda r: r["mae_units"])
 
     # Export validation features + all model predictions + exact TreeSHAP values
     val_export = model_df.loc[val_mask_ts, ["date"] + TS_FEATURE_COLS + ["sales"]].copy()
@@ -337,7 +394,7 @@ def train_and_export(raw_dir: Path = RAW_DATA_DIR) -> dict:
         val_export[c] = model_meta.loc[val_mask_ts, c].values
     val_export["holiday_desc"] = attach_holiday_descriptions(val_export, observed_holidays)
     val_export["pred"] = pred_dict["LightGBM time-series"]
-    val_export["baseline"] = pred_dict["Weekday average (last 3 same weekdays)"]
+    val_export["baseline"] = y_weekday_base
     val_export["lgbm_v1_pred"] = pred_dict["LightGBM v1 (no sales history)"]
     val_export["ols_pred"] = pred_dict["OLS linear regression"]
     val_export["pred_log_raw"] = ts_val_preds_log_raw
@@ -349,18 +406,16 @@ def train_and_export(raw_dir: Path = RAW_DATA_DIR) -> dict:
     val_export.to_parquet(VAL_SHAP_PARQUET, index=False)
     print(f"    Saved {VAL_SHAP_PARQUET} ({len(val_export):,} rows, {val_export.shape[1]} cols)")
 
-    # Save forecasts.csv (exact schema of dashboard_final.html)
+    # Save forecasts.csv
     forecasts_out = val_export[["date", "store_nbr", "family", "sales", "pred", "baseline"]].copy()
     forecasts_out["date"] = forecasts_out["date"].dt.strftime("%Y-%m-%d")
     forecasts_out.to_csv(FORECASTS_CSV, index=False)
-    print(f"    Saved {FORECASTS_CSV} ({len(forecasts_out):,} rows)")
 
     # Save EDA JSON
     eda_payload = compute_eda_payload(df)
     EDA_JSON.write_text(json.dumps(eda_payload), encoding="utf-8")
-    print(f"    Saved {EDA_JSON}")
 
-    # Save trained LightGBM model bundle (with categorical dtypes for live what-if predictions)
+    # Save trained LightGBM model bundle
     bundle = {
         "model": ts_model,
         "feature_cols": TS_FEATURE_COLS,
@@ -370,9 +425,10 @@ def train_and_export(raw_dir: Path = RAW_DATA_DIR) -> dict:
         "best_iteration": int(ts_model.best_iteration_),
     }
     joblib.dump(bundle, MODEL_BUNDLE_PATH, compress=3)
-    print(f"    Saved {MODEL_BUNDLE_PATH}")
 
-    # Save global metadata (benchmarks + feature importances: split & mean |SHAP|)
+    # Segment scorecards (day type & store type)
+    segments = _segment_scorecards(val_export)
+
     split_imp = {feat: int(val) for feat, val in zip(TS_FEATURE_COLS, ts_model.feature_importances_)}
     shap_imp = {feat: round(float(np.mean(np.abs(shap_values[:, i]))), 5) for i, feat in enumerate(TS_FEATURE_COLS)}
     metadata = {
@@ -396,15 +452,22 @@ def train_and_export(raw_dir: Path = RAW_DATA_DIR) -> dict:
             "random_state": 42,
         },
         "benchmarks": benchmarks,
+        "segment_scorecards": segments,
+        "metric_glossary": METRIC_GLOSSARY,
         "feature_importance_splits": dict(sorted(split_imp.items(), key=lambda kv: kv[1], reverse=True)),
         "feature_importance_mean_abs_shap": dict(sorted(shap_imp.items(), key=lambda kv: kv[1], reverse=True)),
     }
     MODEL_METADATA_JSON.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     print(f"    Saved {MODEL_METADATA_JSON}")
 
-    print("\nBenchmark Summary:")
-    for row in benchmarks:
-        print(f"  {row['model']:<42} RMSLE={row['rmsle']:.4f}  WAPE={row['wape']*100:5.2f}%  Bias={row['bias']*100:+6.2f}%")
+    print("\nMulti-Metric Benchmark Summary (sorted by MAE):")
+    print(f"{'Model':<40} {'Acc%':>6} {'MAE':>7} {'RMSE':>7} {'MdAPE':>7} {'Fill%':>7} {'±15%':>7} {'MASE':>6} {'R2':>6} {'Bias%':>7}")
+    for r in benchmarks:
+        print(
+            f"{r['model']:<40} {r['forecast_accuracy_pct']:5.1f}% {r['mae_units']:7.1f} {r['rmse_units']:7.1f} "
+            f"{r['mdape_pct']:6.1f}% {r['fill_rate_pct']:6.1f}% {r['within_15_pct_rate']:6.1f}% "
+            f"{r['mase']:6.3f} {r['r2']:6.3f} {r['bias_pct']:+6.2f}%"
+        )
     return metadata
 
 
