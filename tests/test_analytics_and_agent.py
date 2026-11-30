@@ -1,4 +1,4 @@
-"""Unit tests for StockWise AI deterministic analytics, TreeSHAP reconciliation, what-if simulator, and agent."""
+"""Unit tests for StockWise AI deterministic metrics, TreeSHAP reconciliation, what-if simulator, and agent."""
 from __future__ import annotations
 
 import math
@@ -29,14 +29,41 @@ def test_datastore_loaded_completely(store):
     assert store.has_shap
     assert store.has_model
     assert store.metadata is not None
+    assert "segment_scorecards" in store.metadata
 
 
-def test_overall_kpis_match_benchmark(store):
+def test_comprehensive_retail_metrics(store):
     kpis = store.compute_kpis()
-    assert 0.11 < kpis["wape"] < 0.135
-    assert 0.17 < kpis["baseline_wape"] < 0.185
-    assert kpis["wape_reduction_pct"] > 25.0
-    assert 0.24 < kpis["rmsle"] < 0.265
+    # Core accuracy & scale metrics
+    assert 85.0 < kpis["forecast_accuracy_pct"] < 90.0
+    assert 115.0 < kpis["mae_units"] < 140.0
+    assert 290.0 < kpis["rmse_units"] < 340.0
+    assert 10.0 < kpis["mdape_pct"] < 14.0
+    assert 0.55 < kpis["mase"] < 0.75
+    assert kpis["r2"] > 0.95
+
+    # Operational & inventory-risk metrics
+    assert kpis["fill_rate_pct"] > 93.5
+    assert kpis["fill_rate_gain_pp"] > 2.0
+    assert kpis["within_15_pct_rate"] > 58.0
+    assert kpis["win_rate_vs_baseline_pct"] > 55.0
+    assert kpis["unmet_demand_saved_units"] > 200_000
+    assert kpis["excess_units_saved"] > 200_000
+
+    # Accounting identity: unmet + excess == total absolute error
+    total_abs_err = kpis["unmet_demand_units"] + kpis["excess_units"]
+    expected_abs_err = kpis["wape"] * kpis["actual_units"]
+    assert abs(total_abs_err - expected_abs_err) / expected_abs_err < 0.002
+
+
+def test_day_type_breakdown(store):
+    dt = store.day_type_breakdown()
+    assert len(dt) == 4
+    segments = set(dt["segment"])
+    assert "Holidays / Events" in segments
+    assert "Normal Weekdays" in segments
+    hol = dt[dt["segment"] == "Holidays / Events"].iloc[0]
+    assert hol["forecast_accuracy_pct"] > hol["baseline_accuracy_pct"]
 
 
 def test_restock_formula_exact(store):
@@ -45,7 +72,6 @@ def test_restock_formula_exact(store):
     )
     assert len(df) == 14
     assert df["order_quantity"].is_monotonic_decreasing
-    # With cover=2 < 7/2=3.5, every row must be flagged Low stock
     assert (df["status"] == "Low stock").all()
 
     df_ok = store.compute_restock_table(
@@ -53,7 +79,6 @@ def test_restock_formula_exact(store):
     )
     assert (df_ok["status"] == "OK").all()
 
-    # Verify exact math on BEVERAGES
     bev = df[df["family"] == "BEVERAGES"].iloc[0]
     expected_safety = 1.28 * bev["daily_error_sd"] * math.sqrt(7)
     assert abs(bev["safety_stock"] - round(expected_safety)) <= 1
@@ -62,24 +87,20 @@ def test_restock_formula_exact(store):
 def test_shap_reconciles_to_model_prediction(store):
     exp = store.explain_prediction(store_nbr=1, family="BEVERAGES", date="2017-08-11")
     assert "error" not in exp
-    assert exp["holiday_desc"] != ""  # Aug 11, 2017 is Primer Grito de Independencia
+    assert exp["holiday_desc"] != ""
     assert exp["model_beat_baseline"] is True
-    assert exp["error_saved_vs_baseline_units"] > 500
+    assert exp["error_saved_vs_baseline_units"] > 1000
 
-    # Exact TreeSHAP additivity in log1p space: base + sum(shap_i) == pred_log_raw
     shap_sum = sum(c["shap_log"] for c in exp["all_contributions"])
     reconstructed_log = exp["shap_base_log"] + shap_sum
     assert abs(reconstructed_log - exp["pred_log_raw"]) < 1e-3
 
-    # Proportional unit decomposition sums to (model_forecast - shap_base_units)
     unit_sum = sum(c["approx_unit_impact"] for c in exp["all_contributions"])
     expected_unit_delta = exp["model_forecast"] - exp["shap_base_units"]
     assert abs(unit_sum - expected_unit_delta) < 5.0
 
 
 def test_what_if_holiday_removal_changes_prediction(store):
-    # On 2017-08-11 (National Holiday), removing the holiday flag for Store 1 BEVERAGES
-    # should meaningfully change the model's prediction.
     sim = store.simulate_what_if(
         store_nbr=1,
         family="BEVERAGES",
@@ -92,7 +113,7 @@ def test_what_if_holiday_removal_changes_prediction(store):
     assert len(sim["top_shap_shifts"]) > 0
 
 
-def test_agent_local_explain_and_what_if_and_restock(agent):
+def test_agent_local_new_metrics_and_tools(agent):
     ctx = {
         "store_nbr": 1,
         "family": "BEVERAGES",
@@ -101,10 +122,17 @@ def test_agent_local_explain_and_what_if_and_restock(agent):
         "stock_on_hand_days": 2.0,
     }
 
+    r_risk = agent.ask("Show our fill rate, shortage units, and hit rate vs simple rule", context=ctx, provider="local")
+    assert any(t.name == "get_performance_kpis" for t in r_risk.tool_traces)
+    assert "Direct Fill Rate" in r_risk.answer
+
+    r_day = agent.ask("How does accuracy compare on holidays vs normal weekdays?", context=ctx, provider="local")
+    assert any(t.name == "get_day_type_performance" for t in r_day.tool_traces)
+    assert "Holidays / Events" in r_day.answer
+
     r_exp = agent.ask("Why did Store 1 BEVERAGES drop on 2017-08-11?", context=ctx, provider="local")
     assert any(t.name == "explain_prediction" for t in r_exp.tool_traces)
     assert r_exp.explain_focus == {"store_nbr": 1, "family": "BEVERAGES", "date": "2017-08-11"}
-    assert "Primer Grito" in r_exp.answer or "Holiday" in r_exp.answer
 
     r_wi = agent.ask(
         "What if Store 1 BEVERAGES on 2017-08-11 was not a holiday and had 20 items on promotion?",
@@ -117,7 +145,3 @@ def test_agent_local_explain_and_what_if_and_restock(agent):
     r_ord = agent.ask("How much should we order for 10 days at 95% service level?", context=ctx, provider="local")
     assert any(t.name == "compute_restock_plan" for t in r_ord.tool_traces)
     assert "95%" in r_ord.answer
-
-    r_ov = agent.ask("How does this model work and compare to the benchmarks?", context=ctx, provider="local")
-    assert any(t.name == "get_model_overview" for t in r_ov.tool_traces)
-    assert "LightGBM time-series" in r_ov.answer

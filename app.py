@@ -16,16 +16,19 @@ from src.agent import StockwiseAgent
 from src.analytics import StockwiseDataStore, load_datastore
 from src.charts import (
     chart_actual_vs_forecast,
+    chart_day_type_accuracy,
     chart_eda_family_totals,
     chart_eda_index_bars,
     chart_eda_trend,
-    chart_error_by_family,
+    chart_family_metric,
     chart_global_shap_importance,
+    chart_inventory_risk_comparison,
     chart_model_comparison_single_day,
     chart_shap_drivers,
     chart_weekday_pattern,
 )
 from src.config import MONTH_NAMES, SERVICE_LEVELS, WEEKDAY_NAMES
+from src.metrics import METRIC_GLOSSARY
 
 load_dotenv()
 
@@ -37,7 +40,7 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------------
-# Custom Styling (faithful to Grocery Demand Dashboard aesthetic)
+# Custom Styling
 # ------------------------------------------------------------------
 st.markdown(
     """
@@ -91,30 +94,30 @@ st.markdown(
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .sw-kpi {
   background: var(--secondary-background-color);
   border: 1px solid rgba(148, 163, 184, 0.28);
   border-radius: 12px;
-  padding: 14px 16px;
+  padding: 13px 15px;
 }
 .sw-kpi small {
   display: block;
-  font-size: 0.7rem;
-  letter-spacing: 0.07em;
+  font-size: 0.69rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #64748b;
 }
 .sw-kpi b {
   display: block;
-  font-size: 1.6rem;
+  font-size: 1.52rem;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   margin: 2px 0;
 }
 .sw-kpi span {
-  font-size: 0.78rem;
+  font-size: 0.77rem;
   color: #64748b;
 }
 .sw-good { color: var(--sw-good) !important; }
@@ -177,46 +180,13 @@ def fmt_int(n: float) -> str:
     return f"{round(n):,}"
 
 
-def fmt_pct(n: float) -> str:
-    return f"{n * 100:.1f}%"
-
-
 def fmt_idx_delta(ratio_minus_one: float) -> str:
     r = round(ratio_minus_one * 100)
     sign = "+" if r > 0 else ("−" if r < 0 else "")
     return f"{sign}{abs(r)}%"
 
 
-def render_kpi_strip(kpis: dict) -> None:
-    bias = kpis["bias"]
-    bias_cls = "sw-bad" if bias < -0.02 else ""
-    cards = [
-        ("Forecast units", fmt_int(kpis["forecast_units"]), f"Actual: {fmt_int(kpis['actual_units'])}", ""),
-        ("Actual units", fmt_int(kpis["actual_units"]), "Over the forecast window", ""),
-        (
-            "Error (WAPE)",
-            f"{kpis['wape_pct']:.1f}%",
-            f"Baseline: {kpis['baseline_wape_pct']:.1f}%" if kpis["baseline_wape_pct"] is not None else "Lower is better",
-            "",
-        ),
-        (
-            "Bias",
-            f"{'+' if bias >= 0 else ''}{kpis['bias_pct']:.1f}%",
-            "Under-forecasting risks stockouts" if bias < 0 else "Over-forecasting risks waste",
-            bias_cls,
-        ),
-    ]
-    if kpis["wape_reduction_pct"] is not None:
-        imp = kpis["wape_reduction_pct"]
-        cards.append(
-            (
-                "Vs. simple baseline",
-                f"{'−' if imp >= 0 else '+'}{abs(imp):.1f}%",
-                "Error reduction vs. baseline" if imp >= 0 else "Model is worse than baseline",
-                "sw-good" if imp >= 0 else "sw-bad",
-            )
-        )
-
+def _render_cards(cards: list[tuple[str, str, str, str]]) -> None:
     html_cards = "".join(
         f'<div class="sw-kpi"><small>{escape(title)}</small>'
         f'<b class="{cls}">{escape(val)}</b>'
@@ -224,6 +194,82 @@ def render_kpi_strip(kpis: dict) -> None:
         for title, val, sub, cls in cards
     )
     st.markdown(f'<div class="sw-kpi-grid">{html_cards}</div>', unsafe_allow_html=True)
+
+
+def render_kpi_strips(kpis: dict) -> None:
+    bias = kpis["bias"]
+    bias_cls = "sw-bad" if bias < -0.02 else ""
+    has_base = kpis.get("baseline_accuracy_pct") is not None
+
+    # Row 1: Easy-to-explain Accuracy & Value-Added
+    row1 = [
+        (
+            "Forecast Accuracy",
+            f"{kpis['forecast_accuracy_pct']:.1f}%",
+            f"Simple 3-wk rule: {kpis['baseline_accuracy_pct']:.1f}% (1 − WAPE)" if has_base else "Volume-weighted accuracy",
+            "sw-good" if kpis["forecast_accuracy_pct"] >= 85 else "",
+        ),
+        (
+            "Avg Daily Miss (MAE)",
+            f"{kpis['mae_units']:,.1f} u",
+            f"Rule: {kpis['baseline_mae_units']:,.1f} u (−{kpis['mae_reduction_pct']:.1f}%)" if has_base else "Avg unit error / aisle-day",
+            "",
+        ),
+        (
+            "Typical % Miss (MdAPE)",
+            f"{kpis['mdape_pct']:.1f}%",
+            f"Big-miss RMSE: {kpis['rmse_units']:,.1f} u",
+            "",
+        ),
+        (
+            "Forecast Bias",
+            f"{'+' if bias >= 0 else ''}{kpis['bias_pct']:.1f}%",
+            "Under-forecasting risks stockouts" if bias < 0 else "Over-forecasting risks waste",
+            bias_cls,
+        ),
+        (
+            "Head-to-Head Win Rate",
+            f"{kpis['win_rate_vs_baseline_pct']:.1f}%" if has_base else f"{kpis['wape_pct']:.1f}% WAPE",
+            f"Beat simple rule · FVA −{kpis['wape_reduction_pct']:.1f}% error" if has_base else "Lower WAPE is better",
+            "sw-good" if (has_base and kpis["win_rate_vs_baseline_pct"] >= 55) else "",
+        ),
+    ]
+    _render_cards(row1)
+
+    # Row 2: Inventory & Operational Impact
+    row2 = [
+        (
+            "Direct Fill Rate",
+            f"{kpis['fill_rate_pct']:.1f}%",
+            f"Demand met before safety stock ({kpis['fill_rate_gain_pp']:+.1f} pp vs. rule)" if has_base else "Demand met before safety stock",
+            "sw-good" if kpis["fill_rate_pct"] >= 93 else "",
+        ),
+        (
+            "Shortage / Unmet Units",
+            f"{fmt_int(kpis['unmet_demand_units'])} u",
+            f"Saved {fmt_int(kpis['unmet_demand_saved_units'])} u (−{kpis['unmet_demand_reduction_pct']:.1f}%) vs. rule" if has_base else "Stockout exposure",
+            "",
+        ),
+        (
+            "Surplus / Overstock Units",
+            f"{fmt_int(kpis['excess_units'])} u",
+            f"Saved {fmt_int(kpis['excess_units_saved'])} u (−{kpis['excess_units_reduction_pct']:.1f}%) vs. rule" if has_base else "Waste/markdown exposure",
+            "",
+        ),
+        (
+            "Within ±15% Hit Rate",
+            f"{kpis['within_15_pct_rate']:.1f}%",
+            f"Simple rule: {kpis['baseline_within_15_pct_rate']:.1f}% ({kpis['within_15_gain_pp']:+.1f} pp)" if has_base else "Aisle-days within ±15%",
+            "sw-good" if kpis["within_15_pct_rate"] >= 55 else "",
+        ),
+        (
+            "Variance Explained (R²)",
+            f"{kpis['r2']:.3f}",
+            f"MASE: {kpis['mase']:.3f} (<1.0 beats naive)" if kpis.get("mase") is not None else f"RMSLE: {kpis['rmsle']:.4f}",
+            "",
+        ),
+    ]
+    _render_cards(row2)
 
 
 def render_restock_html_table(restock_df: pd.DataFrame) -> None:
@@ -298,7 +344,7 @@ def main() -> None:
             "Provider",
             options=["Built-in Analyst (No API Key)", "Google Gemini", "OpenAI"],
             index=0,
-            help="Built-in Analyst uses the exact same deterministic Python tools & TreeSHAP engine with zero API cost. Choose Gemini or OpenAI for free-form LLM reasoning.",
+            help="Built-in Analyst uses the exact same deterministic Python tools & TreeSHAP engine with zero API cost. Choose Gemini or OpenAI for free-form conversational LLM reasoning.",
         )
         provider_key = {
             "Built-in Analyst (No API Key)": "local",
@@ -328,9 +374,9 @@ def main() -> None:
     st.markdown(
         f"""
 <div class="sw-header">
-  <h1>Grocery demand dashboard</h1>
+  <h1>StockWise AI — Grocery Demand Dashboard</h1>
   <span class="sw-badge">Backtest</span>
-  <span class="sw-badge-accent">Time-Series LightGBM · 22 Features</span>
+  <span class="sw-badge-accent">Time-Series LightGBM · Full Operational Metrics</span>
 </div>
 <div class="sw-sub">
   Forecast window: <b>{store.dates[0]}</b> to <b>{store.dates[-1]}</b> ·
@@ -341,32 +387,44 @@ def main() -> None:
     )
 
     tab_forecast, tab_eda, tab_explain, tab_agent = st.tabs(
-        ["📈 Forecast", "🔍 Explore data", "🧠 Explain predictions & What-If", "🤖 AI Agent"]
+        ["📈 Forecast & Metrics", "🔍 Explore data", "🧠 Explain predictions & What-If", "🤖 AI Agent"]
     )
 
     # ==================================================================
-    # TAB 1: FORECAST (Full Streamlit port of dashboard_final.html)
+    # TAB 1: FORECAST & COMPREHENSIVE OPERATIONAL METRICS
     # ==================================================================
     with tab_forecast:
         kpis = store.compute_kpis(store_nbr=selected_store, family=selected_family)
         if "error" in kpis:
             st.error(kpis["error"])
         else:
-            render_kpi_strip(kpis)
+            render_kpi_strips(kpis)
 
-            # Main line chart: Actual vs Forecast vs Simple Baseline
+            # Main line chart
             daily_df = store.daily_series(store_nbr=selected_store, family=selected_family)
             st.subheader(f"{selected_store_label} · {selected_family_label}: actual vs. forecast")
-            st.caption("Hover the chart to compare Actual, LightGBM Forecast, and 3-week Weekday Baseline on each day.")
+            st.caption("Hover the chart to compare Actual, StockWise AI Forecast, and Simple 3-Week Rule on each day.")
             st.plotly_chart(chart_actual_vs_forecast(daily_df), width="stretch")
 
-            # Two-column charts: Error by Family + Weekday Pattern
+            # Two-column: Family performance (with metric picker!) + Weekday pattern
             col_fam, col_wk = st.columns(2, gap="medium")
             with col_fam:
-                st.subheader("Error by family")
-                st.caption("WAPE, lower is better. Amber tick = simple baseline. Follows the store filter.")
+                st.subheader("Performance by product family")
+                fam_metric = st.selectbox(
+                    "Metric to compare across aisles",
+                    options=[
+                        "Forecast Accuracy (%)",
+                        "Direct Fill Rate (%)",
+                        "Avg Daily Miss (MAE units)",
+                        "Within ±15% Hit Rate (%)",
+                        "Error (WAPE %)",
+                    ],
+                    index=0,
+                    label_visibility="collapsed",
+                )
+                st.caption("Amber tick = Simple 3-Week Rule. Follows the store filter.")
                 fam_df = store.family_error_breakdown(store_nbr=selected_store)
-                st.plotly_chart(chart_error_by_family(fam_df), width="stretch")
+                st.plotly_chart(chart_family_metric(fam_df, fam_metric), width="stretch")
 
             with col_wk:
                 st.subheader("Weekday pattern")
@@ -374,7 +432,24 @@ def main() -> None:
                 wk_df = store.weekday_breakdown(store_nbr=selected_store, family=selected_family)
                 st.plotly_chart(chart_weekday_pattern(wk_df), width="stretch")
 
+            # Inventory Risk & Day-Type Performance Row
+            st.divider()
+            ir_col1, ir_col2 = st.columns(2, gap="medium")
+            with ir_col1:
+                st.subheader("Inventory risk prevented vs. simple rule")
+                st.caption("Compares total Shortage (unmet demand) and Surplus (overstock/waste) units over the 16-day window.")
+                st.plotly_chart(chart_inventory_risk_comparison(kpis), width="stretch")
+            with ir_col2:
+                st.subheader("Accuracy by day type (Weekdays vs. Holidays)")
+                st.caption("Shows how StockWise AI protects accuracy on weekends, national holidays, and paydays.")
+                dt_df = store.day_type_breakdown(store_nbr=selected_store, family=selected_family)
+                if len(dt_df) > 0:
+                    st.plotly_chart(chart_day_type_accuracy(dt_df), width="stretch")
+                else:
+                    st.info("Day-type breakdown requires TreeSHAP artifacts.")
+
             # Recommended Order Quantities table
+            st.divider()
             st.subheader("Recommended order quantities")
             st.caption(
                 f"order = forecast demand + safety stock − assumed stock on hand · "
@@ -389,7 +464,7 @@ def main() -> None:
             )
             render_restock_html_table(restock_df)
 
-            dl_col1, dl_col2 = st.columns([1, 4])
+            dl_col1, _ = st.columns([1, 4])
             with dl_col1:
                 st.download_button(
                     label="⬇️ Download order plan CSV",
@@ -398,24 +473,45 @@ def main() -> None:
                     mime="text/csv",
                 )
 
-            # Expandable 6-model benchmark & global feature importance
+            # Expandable 6-model multi-metric benchmark & plain-English metric guide
             if store.metadata:
-                with st.expander("📊 Model benchmark & global feature importances (from InventoryPrediction.ipynb)"):
-                    b_col1, b_col2 = st.columns([1.05, 1.15], gap="medium")
-                    with b_col1:
-                        st.markdown("**Validation benchmark (11,872 store-family-days)**")
-                        bench_df = pd.DataFrame(store.metadata["benchmarks"])
-                        bench_df["WAPE"] = (bench_df["wape"] * 100).map(lambda x: f"{x:.2f}%")
-                        bench_df["Bias"] = (bench_df["bias"] * 100).map(lambda x: f"{x:+.2f}%")
-                        bench_df["RMSLE"] = bench_df["rmsle"].map(lambda x: f"{x:.4f}")
-                        st.dataframe(
-                            bench_df[["model", "RMSLE", "WAPE", "Bias"]].rename(columns={"model": "Model"}),
-                            hide_index=True,
-                            width="stretch",
-                        )
-                    with b_col2:
+                with st.expander("📊 6-Model Multi-Metric Benchmark & Global Forecast Drivers"):
+                    bench_df = pd.DataFrame(store.metadata["benchmarks"])
+                    display_bench = pd.DataFrame(
+                        {
+                            "Model": bench_df["model"],
+                            "Accuracy": bench_df["forecast_accuracy_pct"].map(lambda x: f"{x:.1f}%"),
+                            "Direct Fill Rate": bench_df["fill_rate_pct"].map(lambda x: f"{x:.1f}%"),
+                            "Avg Miss (MAE)": bench_df["mae_units"].map(lambda x: f"{x:,.1f} u"),
+                            "Big-Miss (RMSE)": bench_df["rmse_units"].map(lambda x: f"{x:,.1f} u"),
+                            "Typical % (MdAPE)": bench_df["mdape_pct"].map(lambda x: f"{x:.1f}%"),
+                            "Within ±15%": bench_df["within_15_pct_rate"].map(lambda x: f"{x:.1f}%"),
+                            "MASE": bench_df["mase"].map(lambda x: f"{x:.3f}"),
+                            "R²": bench_df["r2"].map(lambda x: f"{x:.3f}"),
+                            "Bias": bench_df["bias_pct"].map(lambda x: f"{x:+.2f}%"),
+                            "WAPE": bench_df["wape_pct"].map(lambda x: f"{x:.2f}%"),
+                            "RMSLE": bench_df["rmsle"].map(lambda x: f"{x:.4f}"),
+                        }
+                    )
+                    st.dataframe(display_bench, hide_index=True, width="stretch")
+
+                    g_col1, g_col2 = st.columns([1.2, 1.0], gap="medium")
+                    with g_col1:
                         st.markdown("**Top global drivers (exact mean |TreeSHAP|)**")
                         st.plotly_chart(chart_global_shap_importance(store.metadata), width="stretch")
+                    with g_col2:
+                        st.markdown("**Plain-English Metric Glossary**")
+                        gloss_df = pd.DataFrame(
+                            [
+                                {
+                                    "Metric": v["label"],
+                                    "Category": v["category"],
+                                    "What It Means": v["plain_english"],
+                                }
+                                for v in METRIC_GLOSSARY.values()
+                            ]
+                        )
+                        st.dataframe(gloss_df, hide_index=True, width="stretch", height=360)
 
             st.markdown(
                 "<div class='sw-foot'>Stock levels and lead times are simulated assumptions. "
@@ -425,7 +521,7 @@ def main() -> None:
             )
 
     # ==================================================================
-    # TAB 2: EXPLORE DATA (EDA — Full Streamlit port of dashboard_final.html)
+    # TAB 2: EXPLORE DATA (EDA)
     # ==================================================================
     with tab_eda:
         eda = store.eda
@@ -494,16 +590,15 @@ def main() -> None:
         if not store.has_shap:
             st.warning(
                 "Exact TreeSHAP explanations require the trained model artifacts. "
-                "Run `python -m src.train_model` in the project folder to generate `artifacts/val_features_and_shap.parquet` and `artifacts/ts_model.joblib`."
+                "Run `python -m src.train_model` to generate `artifacts/val_features_and_shap.parquet` and `artifacts/ts_model.joblib`."
             )
         else:
-            st.subheader("Inspect why the LightGBM model made any prediction")
+            st.subheader("Inspect why StockWise AI made any prediction")
             st.caption(
                 "Uses LightGBM's exact native TreeSHAP (`pred_contrib=True`) on the 22-feature Time-Series model. "
                 "Pick any standout case below or choose any Store, Product Family, and Date."
             )
 
-            # Session state defaults for inspector
             if "exp_store" not in st.session_state:
                 st.session_state["exp_store"] = selected_store or 1
             if "exp_family" not in st.session_state:
@@ -511,7 +606,6 @@ def main() -> None:
             if "exp_date" not in st.session_state:
                 st.session_state["exp_date"] = "2017-08-11"
 
-            # Quick-jump standout buttons
             pcol1, pcol2, pcol3, pcol4 = st.columns(4)
             with pcol1:
                 if st.button("🎉 Holiday win (Store 1 · Aug 11)", width="stretch"):
@@ -519,7 +613,7 @@ def main() -> None:
                     st.session_state["exp_family"] = "BEVERAGES"
                     st.session_state["exp_date"] = "2017-08-11"
             with pcol2:
-                if st.button("🏆 Biggest win vs. baseline", width="stretch"):
+                if st.button("🏆 Biggest win vs. simple rule", width="stretch"):
                     top_win = store.find_notable_predictions(selected_store, selected_family, mode="biggest_wins_vs_baseline", top_n=1)
                     if top_win:
                         st.session_state["exp_store"] = top_win[0]["store_nbr"]
@@ -583,31 +677,29 @@ def main() -> None:
                         f"**{exp['date']} ({exp['weekday']})** · Regular day"
                     )
 
-                # Metric strip for single prediction
                 m1, m2, m3, m4 = st.columns(4)
                 m1.metric("Actual sales", f"{exp['actual_sales']:,.1f} u")
                 m2.metric(
-                    "Time-Series LGBM",
+                    "StockWise AI",
                     f"{exp['model_forecast']:,.1f} u",
                     delta=f"{exp['forecast_error_units']:+,.1f} u ({exp['forecast_error_pct']:+.1f}%)"
                     if exp["forecast_error_pct"] is not None
                     else None,
                     delta_color="off",
                 )
-                m3.metric("Simple baseline (3-wk avg)", f"{exp['simple_baseline']:,.1f} u")
+                m3.metric("Simple 3-Week Rule", f"{exp['simple_baseline']:,.1f} u")
                 saved = exp["error_saved_vs_baseline_units"]
                 m4.metric(
-                    "Vs. simple baseline",
-                    "Beat baseline" if exp["model_beat_baseline"] else "Trailed baseline",
+                    "Vs. simple rule",
+                    "Beat rule" if exp["model_beat_baseline"] else "Trailed rule",
                     delta=f"{saved:+,.1f} u error saved",
                 )
 
-                # SHAP drivers + 4-model comparison
                 sh_col1, sh_col2 = st.columns([1.45, 1.0], gap="medium")
                 with sh_col1:
                     st.markdown("**Exact TreeSHAP feature contributions (why the model predicted this value)**")
                     st.caption(
-                        f"Starts from global model average `{exp['shap_base_units']:,.1f}` units (`log1p={exp['shap_base_log']:.2f}`). "
+                        f"Starts from global model average `{exp['shap_base_units']:,.1f}` units. "
                         f"Teal pushes forecast UP; red pushes forecast DOWN."
                     )
                     st.plotly_chart(chart_shap_drivers(exp, top_n=12), width="stretch")
@@ -647,12 +739,9 @@ def main() -> None:
                         width="stretch",
                     )
 
-                # Live Counterfactual What-If Simulator
                 st.divider()
                 st.subheader("🎛️ Live What-If Simulator (runs the real trained LightGBM model)")
-                st.caption(
-                    "Adjust promotions, holiday/payday flags, or recent sales history to test how the trained LightGBM model reacts."
-                )
+                st.caption("Adjust promotions, holiday/payday flags, or recent sales history to test how the trained LightGBM model reacts.")
                 ctx = exp["key_context"]
                 wc1, wc2, wc3, wc4 = st.columns(4)
                 with wc1:
@@ -732,7 +821,7 @@ def main() -> None:
     # TAB 4: INTERACTIVE AI AGENT
     # ==================================================================
     with tab_agent:
-        st.subheader("Ask StockWise AI about the model's predictions")
+        st.subheader("Ask StockWise AI about forecasts, fill rate, risks, or what-if scenarios")
         st.caption(
             f"Active scope: **{selected_store_label}** · **{selected_family_label}** · "
             f"Restock: **{days_to_cover}d cover / {service_level} / {stock_on_hand_days:g}d on hand** · "
@@ -745,26 +834,25 @@ def main() -> None:
                     "role": "assistant",
                     "content": (
                         "Hi! I'm **StockWise AI**, connected directly to your trained **Time-Series LightGBM** model "
-                        "(22 features, 53 stores, 14 grocery families, exact TreeSHAP explanations, and live what-if simulator). "
-                        "Every number I report is computed by deterministic Python tools—never guessed.\n\n"
-                        "Pick a quick question below or ask me anything about forecast accuracy, specific days, "
-                        "why the model beat the baseline, what-if promotions/holidays, or reorder quantities!"
+                        "(53 stores, 14 grocery families, exact TreeSHAP explanations, live What-If simulator, and full "
+                        "operational metrics including Fill Rate, MAE, Shortage/Excess units, and Hit Rate). "
+                        "Every figure I report comes from deterministic Python tools—never guessed.\n\n"
+                        "Click a quick question below or ask me anything!"
                     ),
                     "traces": [],
                     "explain_focus": None,
                 }
             ]
 
-        # Dynamic suggested prompts
         st_hint = selected_store or 1
         fam_hint = selected_family or "BEVERAGES"
         suggestions = [
+            "Show our fill rate, shortage units, excess units, and hit rate vs. simple rule",
             f"Why did Store {st_hint} {fam_hint} predict what it did on 2017-08-11?",
-            "How does this model work and how does it compare to the benchmarks?",
-            "Which families have the highest forecast error vs baseline?",
+            "How does accuracy compare on holidays vs. normal weekdays?",
             f"What if Store {st_hint} {fam_hint} on 2017-08-11 was not a holiday?",
+            "Compare all 6 models across accuracy, fill rate, MAE, and R²",
             f"Compute our {days_to_cover}-day restock plan at {service_level} service level",
-            "Show the biggest wins over the simple baseline",
         ]
 
         q_cols = st.columns(3)
@@ -774,12 +862,10 @@ def main() -> None:
                 if st.button(s_text, key=f"sugg_{idx}", width="stretch"):
                     queued_prompt = s_text
 
-        # Render conversation history
         for msg_idx, msg in enumerate(st.session_state["chat_messages"]):
             with st.chat_message(msg["role"]):
                 st.markdown(msg["content"])
 
-                # Inline TreeSHAP visual if the assistant explained a specific prediction
                 focus = msg.get("explain_focus")
                 if focus and store.has_shap:
                     exp_inline = store.explain_prediction(focus["store_nbr"], focus["family"], focus["date"])
@@ -797,8 +883,7 @@ def main() -> None:
                             st.markdown(f"**`{t['name']}`** — args: `{t['arguments']}`")
                             st.json(t["result"], expanded=False)
 
-        # Chat input
-        user_input = st.chat_input("Ask why a forecast spiked/dropped, run a what-if, compare stores, or check reorders...")
+        user_input = st.chat_input("Ask about fill rate, stockout risk, holidays, why a forecast spiked/dropped, or run a what-if...")
         prompt = queued_prompt or user_input
 
         if prompt:

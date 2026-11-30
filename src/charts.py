@@ -1,4 +1,4 @@
-"""Plotly chart builders matching the Grocery Demand Dashboard palette and semantics."""
+"""Plotly chart builders for StockWise AI (accuracy, inventory risk, EDA, and TreeSHAP)."""
 from __future__ import annotations
 
 from typing import Any
@@ -49,11 +49,11 @@ def chart_actual_vs_forecast(daily_df: pd.DataFrame) -> go.Figure:
         go.Scatter(
             x=daily_df["date"],
             y=daily_df["pred"],
-            name="Forecast (LightGBM)",
+            name="Forecast (StockWise AI)",
             mode="lines+markers",
             line=dict(color=COLOR_ACCENT, width=2.8, dash="dash"),
             marker=dict(size=6, symbol="diamond"),
-            hovertemplate="%{y:,.0f} units<extra>Forecast</extra>",
+            hovertemplate="%{y:,.0f} units<extra>StockWise AI</extra>",
         )
     )
     if "baseline" in daily_df.columns and daily_df["baseline"].notna().any():
@@ -61,10 +61,10 @@ def chart_actual_vs_forecast(daily_df: pd.DataFrame) -> go.Figure:
             go.Scatter(
                 x=daily_df["date"],
                 y=daily_df["baseline"],
-                name="Simple baseline",
+                name="Simple 3-Week Rule",
                 mode="lines",
                 line=dict(color=COLOR_BASE, width=2.1, dash="dot"),
-                hovertemplate="%{y:,.0f} units<extra>Simple baseline</extra>",
+                hovertemplate="%{y:,.0f} units<extra>Simple 3-Week Rule</extra>",
             )
         )
     _apply_clean_layout(fig, height=340)
@@ -72,37 +72,118 @@ def chart_actual_vs_forecast(daily_df: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def chart_error_by_family(fam_df: pd.DataFrame) -> go.Figure:
-    """Horizontal WAPE bars sorted best-to-worst with amber baseline tick markers."""
-    plot_df = fam_df.sort_values("wape_pct", ascending=False)  # Plotly renders bottom-to-top
+def chart_family_metric(fam_df: pd.DataFrame, metric_choice: str = "Forecast Accuracy (%)") -> go.Figure:
+    """Horizontal bar chart of family performance on any easy-to-explain metric."""
+    spec_map = {
+        "Forecast Accuracy (%)": ("forecast_accuracy_pct", "baseline_accuracy_pct", "%", True, "Accuracy (%) — Higher Is Better"),
+        "Direct Fill Rate (%)": ("fill_rate_pct", "baseline_fill_rate_pct", "%", True, "Direct Fill Rate (%) — Higher Is Better"),
+        "Avg Daily Miss (MAE units)": ("mae_units", "baseline_mae_units", " u", False, "MAE (Units/Day) — Lower Is Better"),
+        "Within ±15% Hit Rate (%)": ("within_15_pct_rate", "baseline_within_15_pct_rate", "%", True, "Within ±15% Hit Rate (%) — Higher Is Better"),
+        "Error (WAPE %)": ("wape_pct", "baseline_wape_pct", "%", False, "WAPE (%) — Lower Is Better"),
+    }
+    col, base_col, suffix, higher_better, x_title = spec_map.get(
+        metric_choice, spec_map["Forecast Accuracy (%)"]
+    )
+    plot_df = fam_df.sort_values(col, ascending=higher_better)  # Plotly draws bottom-to-top, so best appears at top
+
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
             y=plot_df["family"],
-            x=plot_df["wape_pct"],
+            x=plot_df[col],
             orientation="h",
-            name="Model WAPE",
+            name="StockWise AI",
             marker=dict(color=COLOR_ACCENT, line=dict(width=0)),
-            text=[f"{v:.1f}%" for v in plot_df["wape_pct"]],
+            text=[f"{v:,.1f}{suffix}" for v in plot_df[col]],
             textposition="outside",
-            hovertemplate="<b>%{y}</b><br>Model WAPE: %{x:.2f}%<extra></extra>",
+            hovertemplate=f"<b>%{{y}}</b><br>StockWise AI: %{{x:,.1f}}{suffix}<extra></extra>",
         )
     )
-    if "baseline_wape_pct" in plot_df.columns and plot_df["baseline_wape_pct"].notna().any():
+    if base_col in plot_df.columns and plot_df[base_col].notna().any():
         fig.add_trace(
             go.Scatter(
                 y=plot_df["family"],
-                x=plot_df["baseline_wape_pct"],
+                x=plot_df[base_col],
                 mode="markers",
-                name="Simple baseline WAPE",
+                name="Simple 3-Week Rule",
                 marker=dict(symbol="line-ns-open", size=14, line=dict(color=COLOR_BASE, width=3.5)),
-                hovertemplate="<b>%{y}</b><br>Baseline WAPE: %{x:.2f}%<extra></extra>",
+                hovertemplate=f"<b>%{{y}}</b><br>Simple Rule: %{{x:,.1f}}{suffix}<extra></extra>",
             )
         )
-    _apply_clean_layout(fig, height=400, margin=dict(l=10, r=42, t=28, b=20))
+    _apply_clean_layout(fig, height=420, margin=dict(l=10, r=56, t=28, b=24))
     fig.update_layout(hovermode="closest")
-    fig.update_xaxes(title_text="WAPE (%)", showgrid=True, gridcolor=COLOR_GRID, rangemode="tozero")
+    fig.update_xaxes(title_text=x_title, showgrid=True, gridcolor=COLOR_GRID, rangemode="tozero")
     fig.update_yaxes(showgrid=False)
+    return fig
+
+
+def chart_error_by_family(fam_df: pd.DataFrame) -> go.Figure:
+    return chart_family_metric(fam_df, "Error (WAPE %)")
+
+
+def chart_inventory_risk_comparison(kpis: dict[str, Any]) -> go.Figure:
+    """Compare Shortage (Unmet Demand) and Surplus (Excess) units: StockWise AI vs Simple Baseline."""
+    cats = ["Shortage Units<br>(Stockout Risk)", "Surplus Units<br>(Overstock / Waste Risk)"]
+    model_vals = [kpis.get("unmet_demand_units", 0.0), kpis.get("excess_units", 0.0)]
+    base_vals = [kpis.get("baseline_unmet_demand_units", 0.0), kpis.get("baseline_excess_units", 0.0)]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=cats,
+            y=base_vals,
+            name="Simple 3-Week Rule",
+            marker_color=COLOR_BASE,
+            text=[f"{v:,.0f} u" for v in base_vals],
+            textposition="outside",
+            hovertemplate="<b>%{x}</b><br>Simple Rule: %{y:,.0f} units<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=cats,
+            y=model_vals,
+            name="StockWise AI",
+            marker_color=COLOR_ACCENT,
+            text=[f"{v:,.0f} u" for v in model_vals],
+            textposition="outside",
+            hovertemplate="<b>%{x}</b><br>StockWise AI: %{y:,.0f} units<extra></extra>",
+        )
+    )
+    _apply_clean_layout(fig, height=340, margin=dict(l=16, r=16, t=28, b=24))
+    fig.update_layout(barmode="group", hovermode="closest")
+    fig.update_yaxes(title_text="Total Units Over 16 Days (Lower Is Better)", rangemode="tozero")
+    return fig
+
+
+def chart_day_type_accuracy(dt_df: pd.DataFrame) -> go.Figure:
+    """Compare Forecast Accuracy on Normal Weekdays, Weekends, Holidays, and Paydays vs Simple Rule."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=dt_df["segment"],
+            y=dt_df["baseline_accuracy_pct"],
+            name="Simple 3-Week Rule",
+            marker_color=COLOR_BASE,
+            text=[f"{v:.1f}%" for v in dt_df["baseline_accuracy_pct"]],
+            textposition="outside",
+            hovertemplate="<b>%{x}</b><br>Simple Rule Accuracy: %{y:.1f}%<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=dt_df["segment"],
+            y=dt_df["forecast_accuracy_pct"],
+            name="StockWise AI",
+            marker_color=COLOR_ACCENT,
+            text=[f"{v:.1f}%" for v in dt_df["forecast_accuracy_pct"]],
+            textposition="outside",
+            hovertemplate="<b>%{x}</b><br>StockWise AI Accuracy: %{y:.1f}%<extra></extra>",
+        )
+    )
+    _apply_clean_layout(fig, height=340, margin=dict(l=16, r=16, t=28, b=24))
+    fig.update_layout(barmode="group", hovermode="closest")
+    fig.update_yaxes(title_text="Forecast Accuracy % (Higher Is Better)", range=[0, 105])
     return fig
 
 
@@ -126,7 +207,7 @@ def chart_weekday_pattern(wk_df: pd.DataFrame) -> go.Figure:
             hovertemplate="%{y:,.0f} units<extra>Forecast</extra>",
         )
     )
-    _apply_clean_layout(fig, height=400, margin=dict(l=16, r=16, t=28, b=24))
+    _apply_clean_layout(fig, height=420, margin=dict(l=16, r=16, t=28, b=24))
     fig.update_layout(barmode="group")
     fig.update_yaxes(title_text="Total Units", rangemode="tozero")
     return fig
@@ -164,10 +245,7 @@ def chart_eda_trend(eda: dict[str, Any]) -> go.Figure:
 
 
 def chart_eda_index_bars(labels: list[str], values: list[float], ref: float | None = 1.0) -> go.Figure:
-    colors = [
-        (COLOR_ACTUAL if (ref is not None and v < ref) else COLOR_ACCENT)
-        for v in values
-    ]
+    colors = [(COLOR_ACTUAL if (ref is not None and v < ref) else COLOR_ACCENT) for v in values]
     base_vals = [ref] * len(values) if ref is not None else [0.0] * len(values)
     heights = [v - b for v, b in zip(values, base_vals)]
 
@@ -201,7 +279,7 @@ def chart_eda_index_bars(labels: list[str], values: list[float], ref: float | No
 
 
 def chart_eda_family_totals(eda: dict[str, Any]) -> go.Figure:
-    fam_rows = eda["family"]  # [[name, total], ...] sorted ascending
+    fam_rows = eda["family"]
     names = [r[0] for r in fam_rows]
     totals_m = [r[1] / 1e6 for r in fam_rows]
     fig = go.Figure(
@@ -258,8 +336,7 @@ def chart_shap_drivers(explanation: dict[str, Any], top_n: int = 12) -> go.Figur
 
 
 def chart_model_comparison_single_day(explanation: dict[str, Any]) -> go.Figure:
-    """Compare Actual vs all 4 model predictions on one specific store-family-date."""
-    names = ["Actual", "Time-Series LGBM", "Simple Baseline", "LGBM v1 (no lags)", "OLS Linear"]
+    names = ["Actual", "StockWise AI", "Simple Rule", "Basic AI", "OLS Linear"]
     vals = [
         explanation["actual_sales"],
         explanation["model_forecast"],
