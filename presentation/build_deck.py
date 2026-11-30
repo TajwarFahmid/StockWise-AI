@@ -1,7 +1,9 @@
-"""Build a non-technical 12-slide executive PowerPoint deck (15-minute presentation) for StockWise AI.
+"""Build a redesigned 12-slide executive PowerPoint deck (15-minute presentation) for StockWise AI.
 
-Generates high-DPI charts directly from the verified project datastore and assembles
-presentation/StockWise_AI_Executive_Presentation.pptx with full speaker notes and timing cues.
+Design Template: Warm Editorial Consultancy (Alabaster Ivory, Deep Forest Emerald,
+Terracotta Coral, Burnished Ochre, Charcoal; Georgia display headlines + Calibri body).
+Highlights easy-to-explain retail & operational metrics (Forecast Accuracy, Direct Fill Rate,
+Average Daily Miss, Shortage & Surplus Units Prevented, Within +-15% Hit Rate, Win Rate).
 
 Run from project root:
     python -m presentation.build_deck
@@ -33,43 +35,43 @@ OUT_DIR = PROJECT_ROOT / "presentation"
 ASSETS_DIR = OUT_DIR / "assets"
 PPTX_PATH = OUT_DIR / "StockWise_AI_Executive_Presentation.pptx"
 
-# Design Palette (matches Grocery Demand Dashboard)
-C_NAVY = RGBColor(0x16, 0x20, 0x2C)
-C_SLATE = RGBColor(0x25, 0x40, 0x5F)
-C_TEAL = RGBColor(0x0B, 0x7A, 0x75)
-C_TEAL_LIGHT = RGBColor(0xE6, 0xF4, 0xF3)
-C_AMBER = RGBColor(0xC5, 0x8B, 0x1B)
-C_AMBER_LIGHT = RGBColor(0xFE, 0xF3, 0xC7)
-C_RED = RGBColor(0xB9, 0x1C, 0x1C)
-C_RED_LIGHT = RGBColor(0xFE, 0xE2, 0xE2)
-C_GREEN = RGBColor(0x15, 0x80, 0x3D)
-C_GREEN_LIGHT = RGBColor(0xDC, 0xFC, 0xE7)
-C_BG = RGBColor(0xF4, 0xF7, 0xFA)
-C_WHITE = RGBColor(0xFF, 0xFF, 0xFF)
-C_BORDER = RGBColor(0xDC, 0xE4, 0xEE)
-C_MUTED = RGBColor(0x5A, 0x6B, 0x7D)
-C_INK = RGBColor(0x1E, 0x29, 0x3B)
+# Brand-New Warm Editorial Palette (completely distinct from v1 dark-navy/teal template)
+C_CREAM = RGBColor(0xFA, 0xF7, 0xF2)        # Slide canvas (warm ivory)
+C_SAND = RGBColor(0xF1, 0xEC, 0xE1)         # Secondary warm panel
+C_WHITE = RGBColor(0xFF, 0xFF, 0xFF)        # Clean card surface
+C_CHARCOAL = RGBColor(0x1F, 0x24, 0x21)     # Deep editorial ink
+C_MUTED = RGBColor(0x5C, 0x64, 0x5E)        # Muted warm slate
+C_RULE = RGBColor(0xD8, 0xD1, 0xC5)         # Subtle hairline divider
+C_EMERALD = RGBColor(0x1B, 0x43, 0x32)      # Primary deep forest green
+C_EMERALD_MID = RGBColor(0x2D, 0x6A, 0x4F)  # Vibrant emerald accent
+C_SAGE = RGBColor(0xE7, 0xF1, 0xEC)         # Soft emerald wash
+C_CORAL = RGBColor(0xD9, 0x5D, 0x39)        # Terracotta coral (alerts / contrast)
+C_CORAL_LIGHT = RGBColor(0xFC, 0xEE, 0xE9)  # Soft coral wash
+C_OCHRE = RGBColor(0xC8, 0x8A, 0x1E)        # Burnished ochre (simple baseline)
+C_OCHRE_LIGHT = RGBColor(0xFD, 0xF4, 0xDC)  # Soft ochre wash
 
-HEX_NAVY = "#16202C"
-HEX_SLATE = "#25405F"
-HEX_TEAL = "#0B7A75"
-HEX_AMBER = "#C58B1B"
-HEX_RED = "#B91C1C"
-HEX_MUTED = "#5A6B7D"
-HEX_GRID = "#E2E8F0"
+HEX_CREAM = "#FAF7F2"
+HEX_CHARCOAL = "#1F2421"
+HEX_MUTED = "#5C645E"
+HEX_EMERALD = "#1B4332"
+HEX_EMERALD_MID = "#2D6A4F"
+HEX_CORAL = "#D95D39"
+HEX_OCHRE = "#C88A1E"
+HEX_SAND_GRID = "#E6DFD3"
 
-FONT_MAIN = "Segoe UI"
+FONT_DISPLAY = "Georgia"
+FONT_BODY = "Calibri"
 
 
 # ------------------------------------------------------------------
-# 1. Generate high-DPI executive charts from real project data
+# 1. Generate high-DPI editorial charts from real project metrics
 # ------------------------------------------------------------------
 def _style_ax(ax: plt.Axes) -> None:
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.spines["left"].set_color("#CBD5E1")
-    ax.spines["bottom"].set_color("#CBD5E1")
-    ax.tick_params(colors=HEX_MUTED, labelsize=10)
+    ax.spines["left"].set_color("#C9C1B4")
+    ax.spines["bottom"].set_color("#C9C1B4")
+    ax.tick_params(colors=HEX_MUTED, labelsize=9.8)
     ax.set_facecolor("white")
 
 
@@ -78,36 +80,35 @@ def generate_charts(store: StockwiseDataStore) -> dict[str, Path]:
     paths: dict[str, Path] = {}
 
     plt.rcParams["font.family"] = "sans-serif"
-    plt.rcParams["font.sans-serif"] = ["Segoe UI", "DejaVu Sans", "Arial"]
+    plt.rcParams["font.sans-serif"] = ["Calibri", "DejaVu Sans", "Arial"]
 
-    # Chart 1 (Slide 5): Weekday shopping rhythm + Special-day demand swings
+    # 1. Slide 5: Shopper Demand Rhythms
     eda = store.eda
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.0), dpi=260, gridspec_kw={"width_ratios": [1.25, 1.0]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 3.85), dpi=260, gridspec_kw={"width_ratios": [1.2, 1.0]})
     fig.patch.set_facecolor("white")
 
     wk = eda["weekday"]
     wk_pct = [(v - 1.0) * 100 for v in wk]
-    colors_wk = [HEX_TEAL if v >= 0 else HEX_SLATE for v in wk_pct]
-    bars1 = ax1.bar(WEEKDAY_NAMES, wk_pct, color=colors_wk, width=0.62, zorder=3)
-    ax1.axhline(0, color=HEX_MUTED, linewidth=1.1, linestyle="--", zorder=2)
-    ax1.grid(axis="y", color=HEX_GRID, linestyle="-", linewidth=0.8, zorder=0)
+    cols_wk = [HEX_EMERALD_MID if v >= 0 else HEX_CORAL for v in wk_pct]
+    b1 = ax1.bar(WEEKDAY_NAMES, wk_pct, color=cols_wk, width=0.58, zorder=3)
+    ax1.axhline(0, color=HEX_CHARCOAL, linewidth=1.0, linestyle="--", zorder=2)
+    ax1.grid(axis="y", color=HEX_SAND_GRID, linewidth=0.9, zorder=0)
     _style_ax(ax1)
-    ax1.set_title("Daily Demand vs. Typical Day (%)", fontsize=12, fontweight="bold", color=HEX_NAVY, pad=12)
+    ax1.set_title("Daily Demand vs. Typical Day (%)", fontsize=12, fontweight="bold", color=HEX_CHARCOAL, pad=10)
     ax1.set_ylim(-24, 30)
-    for bar, val in zip(bars1, wk_pct):
-        y_pos = val + 1.2 if val >= 0 else val - 3.0
+    for bar, val in zip(b1, wk_pct):
+        y_pos = val + 1.2 if val >= 0 else val - 3.2
         ax1.text(
             bar.get_x() + bar.get_width() / 2,
             y_pos,
             f"{val:+.0f}%",
             ha="center",
             va="bottom" if val >= 0 else "top",
-            fontsize=9.5,
+            fontsize=9.8,
             fontweight="bold",
-            color=HEX_TEAL if val >= 0 else HEX_SLATE,
+            color=HEX_EMERALD if val >= 0 else HEX_CORAL,
         )
 
-    # Right panel: key non-weekday swings (Holidays, Heavy Promos, December)
     pv = eda["promo"]["values"]
     dv = eda["daytype"]["values"]
     dec_lift = (eda["month"][11] - 1.0) * 100
@@ -115,134 +116,179 @@ def generate_charts(store: StockwiseDataStore) -> dict[str, Path]:
     promo_lift = (pv[-1] / pv[0] - 1.0) * 100
     hol_lift = (dv[1] / dv[0] - 1.0) * 100
 
-    ev_labels = ["Holidays &\nEvents", "Heavy Promo\nDays (11+ items)", "Weekends vs.\nWeekdays", "December\nSeason Peak"]
+    ev_labels = ["Holidays &\nEvents", "Heavy Promo\nDays (11+)", "Weekends vs.\nWeekdays", "December\nPeak Month"]
     ev_vals = [hol_lift, promo_lift, wkend_lift, dec_lift]
-    bars2 = ax2.barh(ev_labels, ev_vals, color=[HEX_AMBER, HEX_TEAL, HEX_TEAL, HEX_SLATE], height=0.55, zorder=3)
-    ax2.grid(axis="x", color=HEX_GRID, linewidth=0.8, zorder=0)
+    b2 = ax2.barh(ev_labels, ev_vals, color=[HEX_OCHRE, HEX_EMERALD_MID, HEX_EMERALD_MID, HEX_EMERALD], height=0.52, zorder=3)
+    ax2.grid(axis="x", color=HEX_SAND_GRID, linewidth=0.9, zorder=0)
     _style_ax(ax2)
-    ax2.set_title("Biggest Demand Swings Learned From History", fontsize=12, fontweight="bold", color=HEX_NAVY, pad=12)
+    ax2.set_title("Key Demand Surges Learned From 2+ Years", fontsize=12, fontweight="bold", color=HEX_CHARCOAL, pad=10)
     ax2.set_xlim(0, max(ev_vals) * 1.28)
-    for bar, val in zip(bars2, ev_vals):
-        ax2.text(
-            val + 0.9,
-            bar.get_y() + bar.get_height() / 2,
-            f"+{val:.0f}%",
-            va="center",
-            ha="left",
-            fontsize=10,
-            fontweight="bold",
-            color=HEX_NAVY,
-        )
+    for bar, val in zip(b2, ev_vals):
+        ax2.text(val + 0.9, bar.get_y() + bar.get_height() / 2, f"+{val:.0f}%", va="center", ha="left", fontsize=10, fontweight="bold", color=HEX_CHARCOAL)
 
-    plt.tight_layout(pad=1.8)
+    plt.tight_layout(pad=1.6)
     p1 = ASSETS_DIR / "chart_eda_drivers.png"
     fig.savefig(p1, dpi=260, facecolor="white")
     plt.close(fig)
     paths["eda_drivers"] = p1
 
-    # Chart 2 (Slide 6): Benchmark Error Reduction + 16-Day Actual vs. Forecast Trend
-    kpis = store.compute_kpis()
-    daily = store.daily_series()
-    bench = {b["model"]: b["wape"] * 100 for b in store.metadata["benchmarks"]}
+    # 2. Slide 6: Easy-to-Explain Model Comparison (Accuracy, Direct Fill Rate, Within +-15% Hit Rate + Avg Daily Miss)
+    bench_map = {b["model"]: b for b in store.metadata["benchmarks"]}
+    models_order = [
+        ("Flat 28-Day Avg", "28-day rolling average (flat)", "#B6AEA1"),
+        ("Simple 3-Wk Rule", "Weekday average (last 3 same weekdays)", HEX_OCHRE),
+        ("Basic AI (No History)", "LightGBM v1 (no sales history)", "#6B8E7E"),
+        ("StockWise AI", "LightGBM time-series", HEX_EMERALD),
+    ]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 3.8), dpi=260, gridspec_kw={"width_ratios": [1.0, 1.35]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 3.65), dpi=260, gridspec_kw={"width_ratios": [1.35, 1.0]})
     fig.patch.set_facecolor("white")
 
-    m_labels = [
-        "Flat 28-Day\nAverage",
-        "Simple 3-Week\nWeekday Rule",
-        "Basic AI\n(No History)",
-        "StockWise AI\n(Final Model)",
-    ]
-    m_vals = [
-        bench["28-day rolling average (flat)"],
-        bench["Weekday average (last 3 same weekdays)"],
-        bench["LightGBM v1 (no sales history)"],
-        bench["LightGBM time-series"],
-    ]
-    m_cols = ["#94A3B8", HEX_AMBER, HEX_SLATE, HEX_TEAL]
-    bars = ax1.barh(m_labels, m_vals, color=m_cols, height=0.55, zorder=3)
-    ax1.grid(axis="x", color=HEX_GRID, linewidth=0.8, zorder=0)
+    x = np.arange(3)
+    width = 0.19
+    metric_names = ["Forecast\nAccuracy (%)", "Direct Fill\nRate (%)", "Within ±15%\nHit Rate (%)"]
+    for idx, (short_lbl, key, col) in enumerate(models_order):
+        bm = bench_map[key]
+        vals = [bm["forecast_accuracy_pct"], bm["fill_rate_pct"], bm["within_15_pct_rate"]]
+        offset = (idx - 1.5) * width
+        bars = ax1.bar(x + offset, vals, width, label=short_lbl, color=col, zorder=3)
+        if short_lbl in ("Simple 3-Wk Rule", "StockWise AI"):
+            for bar, v in zip(bars, vals):
+                ax1.text(
+                    bar.get_x() + bar.get_width() / 2,
+                    v + 1.4,
+                    f"{v:.1f}%",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8.6,
+                    fontweight="bold",
+                    color=HEX_EMERALD if short_lbl == "StockWise AI" else HEX_OCHRE,
+                )
+
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(metric_names, fontsize=10, fontweight="bold", color=HEX_CHARCOAL)
+    ax1.set_ylim(0, 124)
+    ax1.grid(axis="y", color=HEX_SAND_GRID, linewidth=0.9, zorder=0)
     _style_ax(ax1)
-    ax1.set_title("Forecast Error Rate (Lower Is Better)", fontsize=11.5, fontweight="bold", color=HEX_NAVY, pad=10)
-    ax1.set_xlim(0, max(m_vals) * 1.24)
-    ax1.set_xlabel("Average Error (% of Total Sales)", fontsize=9.5, color=HEX_MUTED)
-    for bar, val in zip(bars, m_vals):
-        ax1.text(
-            val + 0.4,
+    ax1.set_title("Higher Is Better: Accuracy, Fill Rate & Reliability", fontsize=11.5, fontweight="bold", color=HEX_CHARCOAL, pad=10)
+    ax1.legend(frameon=False, loc="upper center", ncol=2, fontsize=8.8)
+
+    # Right panel: Average Daily Miss (MAE units) — lower is better
+    m_lbls = [lbl for lbl, _, _ in models_order]
+    mae_vals = [bench_map[key]["mae_units"] for _, key, _ in models_order]
+    m_cols = [col for _, _, col in models_order]
+    bars2 = ax2.barh(m_lbls, mae_vals, color=m_cols, height=0.54, zorder=3)
+    ax2.grid(axis="x", color=HEX_SAND_GRID, linewidth=0.9, zorder=0)
+    _style_ax(ax2)
+    ax2.set_title("Lower Is Better: Avg Daily Miss per Aisle (MAE)", fontsize=11.5, fontweight="bold", color=HEX_CHARCOAL, pad=10)
+    ax2.set_xlabel("Average Units Missed per Store-Aisle-Day", fontsize=9.2, color=HEX_MUTED)
+    ax2.set_xlim(0, max(mae_vals) * 1.26)
+    for bar, v in zip(bars2, mae_vals):
+        ax2.text(
+            v + 4.5,
             bar.get_y() + bar.get_height() / 2,
-            f"{val:.1f}%",
+            f"{v:,.0f} u",
             va="center",
             ha="left",
             fontsize=10,
             fontweight="bold",
-            color=HEX_TEAL if val == m_vals[-1] else HEX_NAVY,
+            color=HEX_EMERALD if v == mae_vals[-1] else HEX_CHARCOAL,
         )
-
-    dates_short = [d[5:] for d in daily["date"]]
-    ax2.plot(dates_short, daily["sales"] / 1e3, color=HEX_SLATE, linewidth=2.6, marker="o", markersize=4.5, label="Actual Sales")
-    ax2.plot(dates_short, daily["pred"] / 1e3, color=HEX_TEAL, linewidth=2.6, linestyle="--", marker="D", markersize=4.2, label="StockWise AI")
-    ax2.plot(dates_short, daily["baseline"] / 1e3, color=HEX_AMBER, linewidth=1.8, linestyle=":", label="Simple 3-Week Rule")
-    ax2.grid(axis="y", color=HEX_GRID, linewidth=0.8, zorder=0)
-    _style_ax(ax2)
-    ax2.set_title("16-Day Backtest Across All 53 Stores (Thousands of Units)", fontsize=11.5, fontweight="bold", color=HEX_NAVY, pad=10)
-    ax2.set_xticks(range(0, len(dates_short), 2))
-    ax2.set_xticklabels([dates_short[i] for i in range(0, len(dates_short), 2)], fontsize=9)
-    ax2.set_ylabel("Daily Units (Thousands)", fontsize=9.5, color=HEX_MUTED)
-    ax2.legend(frameon=False, loc="upper right", fontsize=9)
 
     plt.tight_layout(pad=1.6)
     p2 = ASSETS_DIR / "chart_benchmark_and_trend.png"
     fig.savefig(p2, dpi=260, facecolor="white")
     plt.close(fig)
-    paths["benchmark_trend"] = p2
+    paths["benchmark_metrics"] = p2
 
-    # Chart 3 (Slide 7): Holiday Case Study — Store 1 Beverages on Aug 11, 2017
+    # 3. Slide 7: Inventory Risk Prevented (Shortage & Surplus Units) + Accuracy by Day Type
+    kpis = store.compute_kpis()
+    dt_df = store.day_type_breakdown()
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 3.7), dpi=260, gridspec_kw={"width_ratios": [1.0, 1.2]})
+    fig.patch.set_facecolor("white")
+
+    cats = ["Shortage Units\n(Stockout Risk)", "Surplus Units\n(Overstock / Waste)"]
+    base_u = [kpis["baseline_unmet_demand_units"] / 1e3, kpis["baseline_excess_units"] / 1e3]
+    mod_u = [kpis["unmet_demand_units"] / 1e3, kpis["excess_units"] / 1e3]
+    ix = np.arange(2)
+    bw = 0.34
+    r1 = ax1.bar(ix - bw / 2, base_u, bw, label="Simple 3-Week Rule", color=HEX_OCHRE, zorder=3)
+    r2 = ax1.bar(ix + bw / 2, mod_u, bw, label="StockWise AI", color=HEX_EMERALD, zorder=3)
+    ax1.set_xticks(ix)
+    ax1.set_xticklabels(cats, fontsize=10, fontweight="bold", color=HEX_CHARCOAL)
+    ax1.set_ylabel("Thousands of Units (16-Day Window)", fontsize=9.5, color=HEX_MUTED)
+    ax1.set_ylim(0, max(base_u) * 1.36)
+    ax1.grid(axis="y", color=HEX_SAND_GRID, linewidth=0.9, zorder=0)
+    _style_ax(ax1)
+    ax1.set_title("Inventory Risk Units (Lower Is Better)", fontsize=11.5, fontweight="bold", color=HEX_CHARCOAL, pad=10)
+    ax1.legend(frameon=False, loc="upper center", ncol=2, fontsize=9)
+    for bar, v in zip(r1, base_u):
+        ax1.text(bar.get_x() + bar.get_width() / 2, v + 22, f"{v:,.0f}k", ha="center", va="bottom", fontsize=9.5, fontweight="bold", color=HEX_OCHRE)
+    for bar, v in zip(r2, mod_u):
+        ax1.text(bar.get_x() + bar.get_width() / 2, v + 22, f"{v:,.0f}k", ha="center", va="bottom", fontsize=9.5, fontweight="bold", color=HEX_EMERALD)
+
+    # Right: Accuracy by Day Type
+    seg_short = [s.replace(" (Sat–Sun)", "").replace(" (15th / Month-End)", "") for s in dt_df["segment"]]
+    ix2 = np.arange(len(seg_short))
+    b_acc = dt_df["baseline_accuracy_pct"].to_numpy()
+    m_acc = dt_df["forecast_accuracy_pct"].to_numpy()
+    d1 = ax2.bar(ix2 - bw / 2, b_acc, bw, label="Simple 3-Week Rule", color=HEX_OCHRE, zorder=3)
+    d2 = ax2.bar(ix2 + bw / 2, m_acc, bw, label="StockWise AI", color=HEX_EMERALD_MID, zorder=3)
+    ax2.set_xticks(ix2)
+    ax2.set_xticklabels(seg_short, fontsize=9.2, fontweight="bold", color=HEX_CHARCOAL)
+    ax2.set_ylabel("Forecast Accuracy (%)", fontsize=9.5, color=HEX_MUTED)
+    ax2.set_ylim(55, 102)
+    ax2.grid(axis="y", color=HEX_SAND_GRID, linewidth=0.9, zorder=0)
+    _style_ax(ax2)
+    ax2.set_title("Accuracy Across Day Types (Higher Is Better)", fontsize=11.5, fontweight="bold", color=HEX_CHARCOAL, pad=10)
+    ax2.legend(frameon=False, loc="upper center", ncol=2, fontsize=9)
+    for bar, v in zip(d1, b_acc):
+        ax2.text(bar.get_x() + bar.get_width() / 2, v + 0.8, f"{v:.0f}%", ha="center", va="bottom", fontsize=8.8, fontweight="bold", color=HEX_OCHRE)
+    for bar, v in zip(d2, m_acc):
+        ax2.text(bar.get_x() + bar.get_width() / 2, v + 0.8, f"{v:.0f}%", ha="center", va="bottom", fontsize=8.8, fontweight="bold", color=HEX_EMERALD)
+
+    plt.tight_layout(pad=1.6)
+    p3 = ASSETS_DIR / "chart_inventory_impact.png"
+    fig.savefig(p3, dpi=260, facecolor="white")
+    plt.close(fig)
+    paths["inventory_impact"] = p3
+
+    # 4. Slide 8: Holiday Case Study — Store 1 Beverages on Aug 11, 2017
     exp_aug11 = store.explain_prediction(1, "BEVERAGES", "2017-08-11")
-    fig, ax = plt.subplots(figsize=(6.4, 3.9), dpi=260)
+    fig, ax = plt.subplots(figsize=(6.3, 3.85), dpi=260)
     fig.patch.set_facecolor("white")
 
     c_labels = ["Simple 3-Week\nRule", "StockWise AI\nForecast", "Actual\nSales"]
     c_vals = [exp_aug11["simple_baseline"], exp_aug11["model_forecast"], exp_aug11["actual_sales"]]
-    c_cols = [HEX_AMBER, HEX_TEAL, HEX_SLATE]
-    bars = ax.bar(c_labels, c_vals, color=c_cols, width=0.52, zorder=3)
-    ax.grid(axis="y", color=HEX_GRID, linewidth=0.8, zorder=0)
+    c_cols = [HEX_OCHRE, HEX_EMERALD_MID, HEX_CHARCOAL]
+    bars = ax.bar(c_labels, c_vals, color=c_cols, width=0.50, zorder=3)
+    ax.grid(axis="y", color=HEX_SAND_GRID, linewidth=0.9, zorder=0)
     _style_ax(ax)
-    ax.set_title("Store 1 Beverages — Independence Day (Aug 11)", fontsize=12, fontweight="bold", color=HEX_NAVY, pad=12)
+    ax.set_title("Store 1 Beverages — Independence Day (Aug 11)", fontsize=12, fontweight="bold", color=HEX_CHARCOAL, pad=12)
     ax.set_ylabel("Units Sold / Forecasted", fontsize=10, color=HEX_MUTED)
-    ax.set_ylim(0, max(c_vals) * 1.22)
+    ax.set_ylim(0, max(c_vals) * 1.24)
     for bar, val in zip(bars, c_vals):
-        ax.text(
-            bar.get_x() + bar.get_width() / 2,
-            val + 65,
-            f"{val:,.0f} units",
-            ha="center",
-            va="bottom",
-            fontsize=10.5,
-            fontweight="bold",
-            color=HEX_NAVY,
-        )
+        ax.text(bar.get_x() + bar.get_width() / 2, val + 65, f"{val:,.0f} units", ha="center", va="bottom", fontsize=10.5, fontweight="bold", color=HEX_CHARCOAL)
 
-    # Annotate overstock prevented
     saved = exp_aug11["error_saved_vs_baseline_units"]
     ax.annotate(
-        f"~{saved:,.0f} fewer units\nof over-ordering error!",
-        xy=(1, c_vals[1] + 220),
-        xytext=(0.55, c_vals[0] * 0.88),
+        f"~{saved:,.0f} fewer surplus\nunits over-ordered!",
+        xy=(1, c_vals[1] + 240),
+        xytext=(0.58, c_vals[0] * 0.88),
         fontsize=9.5,
         fontweight="bold",
-        color=HEX_TEAL,
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="#E6F4F3", edgecolor=HEX_TEAL, linewidth=1.1),
-        arrowprops=dict(arrowstyle="->", color=HEX_TEAL, lw=1.6),
+        color=HEX_EMERALD,
+        bbox=dict(boxstyle="round,pad=0.38", facecolor="#E7F1EC", edgecolor=HEX_EMERALD_MID, linewidth=1.2),
+        arrowprops=dict(arrowstyle="->", color=HEX_EMERALD_MID, lw=1.6),
     )
-
-    plt.tight_layout(pad=1.2)
-    p3 = ASSETS_DIR / "chart_holiday_case_study.png"
-    fig.savefig(p3, dpi=260, facecolor="white")
+    plt.tight_layout(pad=1.1)
+    p4 = ASSETS_DIR / "chart_holiday_case_study.png"
+    fig.savefig(p4, dpi=260, facecolor="white")
     plt.close(fig)
-    paths["holiday_case"] = p3
+    paths["holiday_case"] = p4
 
-    # Chart 4 (Slide 9): Plain-English Explanation Drivers (Top 6 individual drivers in Units, zero overlap)
+    # 5. Slide 10: Plain-English Forecast Drivers (zero overlap)
     friendly_names = {
         "any_holiday": "National Holiday (Aug 11)",
         "sales_roll_mean_28": "28-Day Store Sales Avg",
@@ -250,20 +296,9 @@ def generate_charts(store: StockwiseDataStore) -> dict[str, Path]:
         "sales_lag_35": "Same Friday 5 Wks Ago",
         "sales_lag_21": "Same Friday 3 Wks Ago",
         "sales_lag_16": "Sales 16 Days Earlier",
-        "sales_lag_17": "Sales 17 Days Earlier",
         "sales_roll_mean_7": "Recent 7-Day Sales Avg",
-        "sales_roll_std_7": "Recent Sales Volatility",
         "store_nbr": "Store 1 Location Pattern",
-        "family": "Beverages Aisle Baseline",
-        "dow": "Friday Shopping Pattern",
         "dom": "Day of Month (11th)",
-        "month": "August Seasonality",
-        "onpromotion": "Items on Promo Today",
-        "promo_roll_7": "7-Day Promo Activity",
-        "promo_lag_1": "Promos Yesterday",
-        "promo_lead_1": "Promos Tomorrow",
-        "is_weekend": "Weekday vs. Weekend",
-        "is_payday": "Non-Payday Effect",
     }
     top_pos = [c for c in exp_aug11["all_contributions"] if c["approx_unit_impact"] > 0][:3]
     top_neg = [c for c in exp_aug11["all_contributions"] if c["approx_unit_impact"] < 0][:3]
@@ -271,67 +306,48 @@ def generate_charts(store: StockwiseDataStore) -> dict[str, Path]:
 
     g_labels = [friendly_names.get(c["feature"], c["label"]) for c in picked]
     g_vals = [c["approx_unit_impact"] for c in picked]
-    g_cols = [HEX_RED if v < 0 else HEX_TEAL for v in g_vals]
+    g_cols = [HEX_CORAL if v < 0 else HEX_EMERALD_MID for v in g_vals]
 
     fig, ax = plt.subplots(figsize=(5.85, 3.25), dpi=260)
     fig.patch.set_facecolor("white")
-    bars = ax.barh(g_labels, g_vals, color=g_cols, height=0.56, zorder=3)
-    ax.axvline(0, color=HEX_MUTED, linewidth=1.2, zorder=2)
-    ax.grid(axis="x", color=HEX_GRID, linewidth=0.8, zorder=0)
+    bars = ax.barh(g_labels, g_vals, color=g_cols, height=0.55, zorder=3)
+    ax.axvline(0, color=HEX_CHARCOAL, linewidth=1.2, zorder=2)
+    ax.grid(axis="x", color=HEX_SAND_GRID, linewidth=0.9, zorder=0)
     _style_ax(ax)
-    ax.set_title("Top Drivers Behind Store 1's Aug 11 Forecast", fontsize=11, fontweight="bold", color=HEX_NAVY, pad=10)
+    ax.set_title("Plain-English Drivers Behind Store 1's Forecast", fontsize=11, fontweight="bold", color=HEX_CHARCOAL, pad=10)
     ax.set_xlabel("Approximate Impact on Forecast (Units)", fontsize=9.5, color=HEX_MUTED)
     max_abs = max(abs(v) for v in g_vals) or 100.0
-    pad_l = max(abs(min(g_vals)) * 1.90, max_abs * 0.75)
-    pad_r = max(abs(max(g_vals)) * 1.42, max_abs * 0.45)
+    pad_l = max(abs(min(g_vals)) * 1.95, max_abs * 0.78)
+    pad_r = max(abs(max(g_vals)) * 1.44, max_abs * 0.45)
     ax.set_xlim(-pad_l, pad_r)
     span = pad_l + pad_r
     for bar, val in zip(bars, g_vals):
         if val >= 0:
-            ax.text(
-                val + span * 0.02,
-                bar.get_y() + bar.get_height() / 2,
-                f"{val:+,.0f} u",
-                va="center",
-                ha="left",
-                fontsize=9.2,
-                fontweight="bold",
-                color=HEX_TEAL,
-            )
+            ax.text(val + span * 0.02, bar.get_y() + bar.get_height() / 2, f"{val:+,.0f} u", va="center", ha="left", fontsize=9.2, fontweight="bold", color=HEX_EMERALD)
         else:
-            ax.text(
-                val - span * 0.02,
-                bar.get_y() + bar.get_height() / 2,
-                f"{val:+,.0f} u",
-                va="center",
-                ha="right",
-                fontsize=9.2,
-                fontweight="bold",
-                color=HEX_RED,
-            )
+            ax.text(val - span * 0.02, bar.get_y() + bar.get_height() / 2, f"{val:+,.0f} u", va="center", ha="right", fontsize=9.2, fontweight="bold", color=HEX_CORAL)
 
     plt.tight_layout(pad=1.0)
-    p4 = ASSETS_DIR / "chart_explain_drivers.png"
-    fig.savefig(p4, dpi=260, facecolor="white")
+    p5 = ASSETS_DIR / "chart_explain_drivers.png"
+    fig.savefig(p5, dpi=260, facecolor="white")
     plt.close(fig)
-    paths["explain_drivers"] = p4
+    paths["explain_drivers"] = p5
 
     return paths
 
 
 # ------------------------------------------------------------------
-# 2. PowerPoint Layout Helpers
+# 2. Editorial Slide Helpers
 # ------------------------------------------------------------------
-def set_slide_bg(slide, color: RGBColor) -> None:
-    bg = slide.background
-    fill = bg.fill
+def set_bg(slide, color: RGBColor) -> None:
+    fill = slide.background.fill
     fill.solid()
     fill.fore_color.rgb = color
 
 
-def add_rect(slide, left, top, width, height, fill_color: RGBColor, border_color: RGBColor | None = None, radius: bool = True):
-    shape_type = MSO_SHAPE.ROUNDED_RECTANGLE if radius else MSO_SHAPE.RECTANGLE
-    shp = slide.shapes.add_shape(shape_type, Inches(left), Inches(top), Inches(width), Inches(height))
+def add_box(slide, left, top, width, height, fill_color: RGBColor, border_color: RGBColor | None = None, radius: bool = False):
+    stype = MSO_SHAPE.ROUNDED_RECTANGLE if radius else MSO_SHAPE.RECTANGLE
+    shp = slide.shapes.add_shape(stype, Inches(left), Inches(top), Inches(width), Inches(height))
     shp.fill.solid()
     shp.fill.fore_color.rgb = fill_color
     if border_color is not None:
@@ -341,22 +357,24 @@ def add_rect(slide, left, top, width, height, fill_color: RGBColor, border_color
         shp.line.fill.background()
     if radius:
         try:
-            shp.adjustments[0] = 0.06
+            shp.adjustments[0] = 0.05
         except Exception:
             pass
     return shp
 
 
-def add_textbox(
+def add_text(
     slide,
     left: float,
     top: float,
     width: float,
     height: float,
     text: str,
-    font_size: float = 14,
+    font_size: float = 13.5,
     bold: bool = False,
-    color: RGBColor = C_INK,
+    italic: bool = False,
+    color: RGBColor = C_CHARCOAL,
+    font_name: str = FONT_BODY,
     align=PP_ALIGN.LEFT,
     valign=MSO_ANCHOR.TOP,
 ):
@@ -364,18 +382,19 @@ def add_textbox(
     tf = tb.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = valign
-    tf.margin_left = Inches(0.04)
-    tf.margin_right = Inches(0.04)
+    tf.margin_left = Inches(0.03)
+    tf.margin_right = Inches(0.03)
     tf.margin_top = Inches(0.02)
     tf.margin_bottom = Inches(0.02)
     p = tf.paragraphs[0]
     p.alignment = align
-    run = p.add_run()
-    run.text = text
-    run.font.name = FONT_MAIN
-    run.font.size = Pt(font_size)
-    run.font.bold = bold
-    run.font.color.rgb = color
+    r = p.add_run()
+    r.text = text
+    r.font.name = font_name
+    r.font.size = Pt(font_size)
+    r.font.bold = bold
+    r.font.italic = italic
+    r.font.color.rgb = color
     return tb
 
 
@@ -386,81 +405,91 @@ def add_bullets(
     width: float,
     height: float,
     items: list[tuple[str, str]],
-    font_size: float = 13.5,
-    lead_color: RGBColor = C_NAVY,
-    body_color: RGBColor = C_INK,
-    space_after: float = 9,
+    font_size: float = 13.2,
+    dot_color: RGBColor = C_CORAL,
+    space_after: float = 8.5,
 ):
-    """Add clean bold-lead bullet paragraphs (no cramped walls of text)."""
     tb = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
     tf = tb.text_frame
     tf.word_wrap = True
-    tf.margin_left = Inches(0.05)
-    tf.margin_right = Inches(0.05)
+    tf.margin_left = Inches(0.04)
+    tf.margin_right = Inches(0.04)
     for idx, (lead, body) in enumerate(items):
         p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
         p.space_after = Pt(space_after)
-        p.line_spacing = 1.2
+        p.line_spacing = 1.18
 
         r_dot = p.add_run()
-        r_dot.text = "•  "
-        r_dot.font.name = FONT_MAIN
+        r_dot.text = "▪  "
+        r_dot.font.name = FONT_BODY
         r_dot.font.size = Pt(font_size)
         r_dot.font.bold = True
-        r_dot.font.color.rgb = C_TEAL
+        r_dot.font.color.rgb = dot_color
 
         if lead:
-            r_lead = p.add_run()
-            r_lead.text = lead + " "
-            r_lead.font.name = FONT_MAIN
-            r_lead.font.size = Pt(font_size)
-            r_lead.font.bold = True
-            r_lead.font.color.rgb = lead_color
+            r_l = p.add_run()
+            r_l.text = lead + " "
+            r_l.font.name = FONT_BODY
+            r_l.font.size = Pt(font_size)
+            r_l.font.bold = True
+            r_l.font.color.rgb = C_CHARCOAL
 
-        r_body = p.add_run()
-        r_body.text = body
-        r_body.font.name = FONT_MAIN
-        r_body.font.size = Pt(font_size)
-        r_body.font.color.rgb = body_color
+        r_b = p.add_run()
+        r_b.text = body
+        r_b.font.name = FONT_BODY
+        r_b.font.size = Pt(font_size)
+        r_b.font.color.rgb = C_MUTED
     return tb
 
 
-def add_header(slide, kicker: str, title: str, subtitle: str | None = None) -> None:
-    set_slide_bg(slide, C_BG)
-    # Top accent bar
-    add_rect(slide, 0, 0, 13.333, 0.08, C_TEAL, radius=False)
-    # Eyebrow badge
-    badge = add_rect(slide, 0.65, 0.30, max(1.6, len(kicker) * 0.115 + 0.35), 0.30, C_TEAL_LIGHT, radius=True)
-    tf = badge.text_frame
-    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
-    p = tf.paragraphs[0]
-    p.alignment = PP_ALIGN.CENTER
-    r = p.add_run()
-    r.text = kicker.upper()
-    r.font.name = FONT_MAIN
-    r.font.size = Pt(9.5)
-    r.font.bold = True
-    r.font.color.rgb = C_TEAL
+def add_editorial_header(slide, section_num: str, section_name: str, title: str, subtitle: str) -> None:
+    set_bg(slide, C_CREAM)
+    # Minimal left vertical forest emerald accent bar (editorial style)
+    add_box(slide, 0, 0, 0.14, 7.5, C_EMERALD)
+    # Section kicker in Terracotta
+    add_text(
+        slide,
+        0.65,
+        0.28,
+        8.0,
+        0.28,
+        f"{section_num}  /  {section_name.upper()}",
+        font_size=10,
+        bold=True,
+        color=C_CORAL,
+        font_name=FONT_BODY,
+    )
+    add_text(
+        slide,
+        0.65,
+        0.54,
+        12.0,
+        0.52,
+        title,
+        font_size=23.5,
+        bold=True,
+        color=C_CHARCOAL,
+        font_name=FONT_DISPLAY,
+    )
+    add_text(slide, 0.65, 1.07, 12.0, 0.34, subtitle, font_size=12.8, color=C_MUTED, font_name=FONT_BODY)
+    # Crisp editorial rule under header
+    add_box(slide, 0.65, 1.44, 12.03, 0.02, C_RULE)
 
-    add_textbox(slide, 0.65, 0.66, 12.0, 0.55, title, font_size=25, bold=True, color=C_NAVY)
-    if subtitle:
-        add_textbox(slide, 0.65, 1.18, 12.0, 0.35, subtitle, font_size=13, color=C_MUTED)
+
+def add_editorial_footer(slide, num: int, total: int = 12, dark: bool = False) -> None:
+    col = RGBColor(0xB7, 0xCC, 0xC1) if dark else C_MUTED
+    if not dark:
+        add_box(slide, 0.65, 6.98, 12.03, 0.012, C_RULE)
+    add_text(slide, 0.65, 7.04, 8.0, 0.28, "STOCKWISE AI  ·  EXPLAINABLE GROCERY DEMAND FORECASTING", font_size=8.8, color=col)
+    add_text(slide, 11.4, 7.04, 1.28, 0.28, f"{num:02d} / {total:02d}", font_size=9.5, bold=True, color=col, align=PP_ALIGN.RIGHT)
 
 
-def add_footer(slide, slide_num: int, total_slides: int = 12, dark: bool = False) -> None:
-    ink = RGBColor(0x94, 0xA3, 0xB8) if dark else C_MUTED
-    add_textbox(slide, 0.65, 7.05, 8.0, 0.3, "StockWise AI  ·  Smarter Grocery Inventory Forecasting", font_size=9.5, color=ink)
-    add_textbox(slide, 11.2, 7.05, 1.5, 0.3, f"{slide_num} / {total_slides}", font_size=9.5, bold=True, color=ink, align=PP_ALIGN.RIGHT)
-
-
-def set_notes(slide, notes_text: str) -> None:
-    notes_slide = slide.notes_slide
-    tf = notes_slide.notes_text_frame
-    tf.text = notes_text
+def set_notes(slide, text: str) -> None:
+    slide.notes_slide.notes_text_frame.text = text
 
 
 # ------------------------------------------------------------------
-# 3. Build All 12 Slides
+# 3. Assemble All 12 Slides (New Warm Editorial Template)
 # ------------------------------------------------------------------
 def build_presentation() -> Path:
     store = load_datastore()
@@ -472,805 +501,667 @@ def build_presentation() -> Path:
     prs = Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
-    blank_layout = prs.slide_layouts[6]
-
+    blank = prs.slide_layouts[6]
     total = 12
 
     # ==================================================================
-    # SLIDE 1 — HERO TITLE SLIDE (~0:45)
+    # SLIDE 1 — WARM EDITORIAL SPLIT COVER (~0:45)
     # ==================================================================
-    s1 = prs.slides.add_slide(blank_layout)
-    set_slide_bg(s1, C_NAVY)
-    # Accent left vertical stripe & subtle right panel
-    add_rect(s1, 0, 0, 0.22, 7.5, C_TEAL, radius=False)
-    add_rect(s1, 9.25, 0.95, 3.45, 5.55, C_SLATE, border_color=RGBColor(0x33, 0x52, 0x75), radius=True)
+    s1 = prs.slides.add_slide(blank)
+    set_bg(s1, C_CREAM)
 
-    # Pill tag
-    pill = add_rect(s1, 0.85, 1.15, 3.15, 0.38, RGBColor(0x11, 0x3D, 0x42), border_color=C_TEAL, radius=True)
-    p = pill.text_frame.paragraphs[0]
-    p.alignment = PP_ALIGN.CENTER
-    r = p.add_run()
-    r.text = "EXECUTIVE PROJECT OVERVIEW"
-    r.font.name = FONT_MAIN
-    r.font.size = Pt(10.5)
-    r.font.bold = True
-    r.font.color.rgb = RGBColor(0x5E, 0xEA, 0xD4)
+    # Right architectural color-block panel (Forest Emerald + Terracotta bar)
+    add_box(s1, 8.65, 0, 4.683, 7.5, C_EMERALD)
+    add_box(s1, 8.53, 0, 0.12, 7.5, C_CORAL)
 
-    add_textbox(s1, 0.85, 1.80, 8.0, 1.65, "StockWise AI", font_size=48, bold=True, color=C_WHITE)
-    add_textbox(
+    # Left typography block
+    add_text(s1, 0.85, 1.05, 7.2, 0.32, "EXECUTIVE BRIEFING  ·  15-MINUTE OVERVIEW", font_size=10.5, bold=True, color=C_CORAL)
+    add_box(slide=s1, left=0.85, top=1.45, width=1.1, height=0.05, fill_color=C_EMERALD)
+
+    add_text(s1, 0.85, 1.72, 7.4, 1.15, "StockWise AI", font_size=46, bold=True, color=C_CHARCOAL, font_name=FONT_DISPLAY)
+    add_text(
         s1,
         0.85,
-        2.85,
-        8.0,
-        1.15,
-        "Smarter Grocery Inventory Through\nExplainable AI",
-        font_size=26,
+        2.78,
+        7.3,
+        1.25,
+        "Fewer Empty Shelves.\nLess Spoiled Food.\nEvery Forecast Explained.",
+        font_size=24,
         bold=False,
-        color=RGBColor(0xCB, 0xD5, 0xE1),
+        color=C_EMERALD_MID,
+        font_name=FONT_DISPLAY,
     )
-    add_textbox(
+    add_text(
         s1,
         0.85,
-        4.25,
-        7.9,
+        4.45,
+        7.2,
         0.95,
-        "Helping store managers order the right amount—every store, every aisle, every day—while clearly explaining why.",
-        font_size=15,
-        color=RGBColor(0x94, 0xA3, 0xB8),
+        "An interactive grocery demand forecasting dashboard and plain-English AI assistant tested across 53 stores and 14 everyday grocery categories.",
+        font_size=14.5,
+        color=C_MUTED,
     )
+    add_box(s1, 0.85, 5.85, 7.1, 0.015, C_RULE)
+    add_text(s1, 0.85, 6.02, 7.1, 0.45, "The Problem  ·  Why It Matters  ·  Real Business Metrics  ·  AI Agent  ·  Future Vision", font_size=11, bold=True, color=C_MUTED)
 
-    # Right summary card stats
-    add_textbox(s1, 9.55, 1.25, 2.9, 0.4, "AT A GLANCE", font_size=11, bold=True, color=RGBColor(0x5E, 0xEA, 0xD4))
-    hero_stats = [
-        (f"{kpis['wape_reduction_pct']:.0f}%", "Fewer forecast errors vs.\ntraditional store rules"),
-        ("53 Stores", "Tested across 14 everyday\ngrocery categories"),
-        ("16 Days", "Rolling look-ahead with\nmanager-ready order plans"),
-        ("Plain English", "Interactive AI assistant that\nexplains every prediction"),
+    # Right Emerald Stat Stack
+    add_text(s1, 9.15, 1.05, 3.7, 0.35, "PROVEN IMPACT AT A GLANCE", font_size=10.5, bold=True, color=RGBColor(0xF6, 0xB8, 0x9E))
+    cover_stats = [
+        (f"{kpis['forecast_accuracy_pct']:.1f}%", "Overall Forecast Accuracy", f"Up from {kpis['baseline_accuracy_pct']:.1f}% with simple store rules"),
+        (f"{kpis['fill_rate_pct']:.1f}%", "Direct Demand Fulfilled", "Met directly before adding any safety stock"),
+        (f"{(kpis['unmet_demand_saved_units'] + kpis['excess_units_saved'])/1e3:,.0f}k", "Fewer Mis-Ordered Units", "Combined shortage & surplus units prevented in 16 days"),
+        (f"{kpis['win_rate_vs_baseline_pct']:.0f}%", "Head-to-Head Win Rate", "Beats the simple 3-week rule on 6 out of 10 aisle-days"),
     ]
-    for idx, (big, desc) in enumerate(hero_stats):
-        y = 1.82 + idx * 1.12
-        add_textbox(s1, 9.55, y, 2.9, 0.45, big, font_size=22, bold=True, color=C_WHITE)
-        add_textbox(s1, 9.55, y + 0.42, 2.9, 0.52, desc, font_size=10.5, color=RGBColor(0xCB, 0xD5, 0xE1))
+    for idx, (num, head, sub) in enumerate(cover_stats):
+        y = 1.62 + idx * 1.30
+        add_text(s1, 9.15, y, 3.7, 0.50, num, font_size=28, bold=True, color=C_WHITE, font_name=FONT_DISPLAY)
+        add_text(s1, 9.15, y + 0.50, 3.7, 0.28, head, font_size=12, bold=True, color=RGBColor(0xD8, 0xF3, 0xDC))
+        add_text(s1, 9.15, y + 0.76, 3.7, 0.42, sub, font_size=10, color=RGBColor(0xA3, 0xC4, 0xB5))
 
-    add_textbox(s1, 0.85, 6.20, 7.8, 0.4, "15-Minute Non-Technical Briefing  ·  Problem · Solution · Impact · Future", font_size=11.5, color=RGBColor(0x64, 0x74, 0x8B))
-    add_footer(s1, 1, total, dark=True)
+    add_editorial_footer(s1, 1, total)
     set_notes(
         s1,
         "[TIME: 0:45]\n"
-        "OPENING HOOK:\n"
-        "• Think about the last time you walked into a grocery store on a Sunday afternoon and found the milk shelf empty—or walked past bins of discounted produce about to expire.\n"
-        "• Behind that everyday experience is one of retail's hardest daily decisions: how much of each product category should each store order?\n"
-        "• Over the next 15 minutes, I'll introduce StockWise AI—what problem it solves, why it matters, how it outperforms traditional rules by over 30%, and how explainable AI puts store managers in the driver's seat.\n"
-        "TRANSITION: Let's start with why grocery ordering is such a high-stakes balancing act.",
+        "• Welcome! Think of the last time you found an empty milk shelf on a busy Sunday—or saw bins of discounted produce about to expire on Monday.\n"
+        "• StockWise AI tackles that exact daily grocery challenge: predicting what each store and aisle will sell over the next 16 days, converting that into clear order recommendations, and letting managers ask 'Why?' in plain English.\n"
+        "• Over the next 15 minutes we'll cover the problem, why it matters, real business results in plain-English metrics (like Fill Rate and Shortage Units Prevented), how our AI Assistant works, and where this leads in the future.",
     )
 
     # ==================================================================
     # SLIDE 2 — THE PROBLEM (~1:30)
     # ==================================================================
-    s2 = prs.slides.add_slide(blank_layout)
-    add_header(
+    s2 = prs.slides.add_slide(blank)
+    add_editorial_header(
         s2,
+        "01",
         "The Problem",
-        "The Grocery Balancing Act: Empty Shelves vs. Spoiled Food",
-        "Every day, store managers have to guess demand across dozens of aisles—and being wrong in either direction is costly.",
+        "Every Day, Grocery Managers Walk a Costly Tightrope",
+        "Ordering across dozens of perishable aisles means guessing wrong in either direction directly hurts shoppers or profits.",
     )
 
-    # Left Card: Order Too Little (Stockouts)
-    add_rect(s2, 0.65, 1.72, 5.85, 3.65, C_WHITE, C_BORDER)
-    add_rect(s2, 0.65, 1.72, 5.85, 0.10, C_RED, radius=False)
-    add_textbox(s2, 0.92, 1.98, 5.3, 0.42, "Order Too Little  →  Empty Shelves", font_size=18, bold=True, color=C_RED)
+    # Left: Terracotta Card — Under-Ordering
+    add_box(s2, 0.65, 1.72, 5.82, 3.65, C_WHITE, C_RULE)
+    add_box(s2, 0.65, 1.72, 5.82, 0.48, C_CORAL)
+    add_text(s2, 0.88, 1.80, 5.35, 0.34, "TOO LITTLE STOCK  →  EMPTY SHELVES (STOCKOUTS)", font_size=11.5, bold=True, color=C_WHITE)
     add_bullets(
         s2,
-        0.92,
-        2.50,
-        5.3,
-        2.65,
+        0.88,
+        2.38,
+        5.35,
+        2.80,
         [
-            ("Lost immediate sales:", "When staples like beverages, bread, or dairy run out, shoppers walk away empty-handed."),
-            ("Eroded customer trust:", "Repeated stockouts push loyal families to switch to competing supermarkets."),
-            ("Emergency scramble:", "Managers spend hours chasing rush deliveries and fielding frustrated customers."),
+            ("Immediate lost sales:", "When staples like beverages, bread, or eggs run out, shoppers leave empty-handed."),
+            ("Long-term shopper churn:", "Repeated stockouts push loyal families toward competing supermarkets."),
+            ("Firefighting operations:", "Store teams burn hours placing rush orders instead of serving customers."),
         ],
-        font_size=13.5,
+        dot_color=C_CORAL,
     )
 
-    # Right Card: Order Too Much (Waste)
-    add_rect(s2, 6.83, 1.72, 5.85, 3.65, C_WHITE, C_BORDER)
-    add_rect(s2, 6.83, 1.72, 5.85, 0.10, C_AMBER, radius=False)
-    add_textbox(s2, 7.10, 1.98, 5.3, 0.42, "Order Too Much  →  Spoiled Food & Cash Tied Up", font_size=18, bold=True, color=C_AMBER)
+    # Right: Ochre Card — Over-Ordering
+    add_box(s2, 6.86, 1.72, 5.82, 3.65, C_WHITE, C_RULE)
+    add_box(s2, 6.86, 1.72, 5.82, 0.48, C_OCHRE)
+    add_text(s2, 7.09, 1.80, 5.35, 0.34, "TOO MUCH STOCK  →  SPOILED FOOD & MARKDOWNS", font_size=11.5, bold=True, color=C_WHITE)
     add_bullets(
         s2,
-        7.10,
-        2.50,
-        5.3,
-        2.65,
+        7.09,
+        2.38,
+        5.35,
+        2.80,
         [
-            ("Fresh food spoils fast:", "Produce, bakery, meats, and dairy lose value in days—turning overstock straight into landfill."),
-            ("Shrinking profit margins:", "Heavy clearance markdowns eat directly into already thin grocery margins."),
-            ("Crowded backrooms:", "Excess inventory clogs storage space and ties up working capital."),
+            ("Short shelf lives:", "Produce, dairy, bakery, and meats spoil in days—turning surplus directly into landfill."),
+            ("Eroded margins:", "Emergency clearance discounts cut straight into already razor-thin grocery profits."),
+            ("Tied-up cash & space:", "Crowded backrooms slow down deliveries and freeze working capital."),
         ],
-        font_size=13.5,
+        dot_color=C_OCHRE,
     )
 
-    # Bottom banner: Why rules of thumb fail
-    add_rect(s2, 0.65, 5.60, 12.03, 1.22, C_SLATE, radius=True)
-    add_textbox(s2, 0.95, 5.75, 11.4, 0.35, "WHY TRADITIONAL ORDERING BREAKS DOWN", font_size=10.5, bold=True, color=RGBColor(0x5E, 0xEA, 0xD4))
-    add_textbox(
+    # Bottom Sand Callout Strip
+    add_box(s2, 0.65, 5.62, 12.03, 1.15, C_SAND, C_RULE)
+    add_box(s2, 0.65, 5.62, 0.12, 1.15, C_EMERALD)
+    add_text(s2, 0.98, 5.76, 11.4, 0.30, "WHY SIMPLE STORE RULES BREAK DOWN", font_size=10.5, bold=True, color=C_EMERALD)
+    add_text(
         s2,
-        0.95,
+        0.98,
         6.08,
         11.4,
-        0.65,
-        "Most stores rely on simple rules—like \"order the average of the last 3 Fridays.\" Those rules fail the moment a holiday, payday, weekend surge, or big store promotion hits.",
-        font_size=13.5,
-        color=C_WHITE,
+        0.60,
+        "Traditional rules—like ordering the average of the last three Fridays—cannot adapt when a national holiday, payday, weekend surge, or major promotion shifts shopper traffic overnight.",
+        font_size=13.2,
+        color=C_CHARCOAL,
     )
-    add_footer(s2, 2, total)
+    add_editorial_footer(s2, 2, total)
     set_notes(
         s2,
         "[TIME: 1:30]\n"
-        "KEY POINTS:\n"
-        "• Grocery stores operate on a razor's edge between two painful failures.\n"
-        "• On the left: under-ordering leads to empty shelves, immediate lost revenue, and lost customer loyalty.\n"
-        "• On the right: over-ordering perishables like produce, meats, and dairy means spoiled food, markdowns, and wasted money.\n"
-        "• Why does this keep happening? Because simple rules of thumb—like averaging the last three Fridays—are blind to upcoming holidays, paydays, and promotions.\n"
-        "TRANSITION: So why is solving this problem so urgent right now?",
+        "• Grocery ordering is a daily tightrope: order too little and shelves go empty; order too much and fresh food spoils.\n"
+        "• Traditional rules of thumb—like averaging the last three Fridays—look purely backward at a narrow slice of the calendar and get blindsided by holidays, paydays, and promotions.\n"
+        "TRANSITION: Why is fixing this worth prioritizing now?",
     )
 
     # ==================================================================
-    # SLIDE 3 — WHY THIS MATTERS (~1:15)
+    # SLIDE 3 — WHY IT MATTERS (~1:15)
     # ==================================================================
-    s3 = prs.slides.add_slide(blank_layout)
-    add_header(
+    s3 = prs.slides.add_slide(blank)
+    add_editorial_header(
         s3,
+        "02",
         "Why It Matters",
-        "Better Demand Forecasting Pays Off Across Revenue, Waste, and People",
-        "In high-volume, thin-margin grocery retail, small improvements in daily ordering accuracy compound into major business value.",
+        "In 1–3% Margin Retail, Accuracy Protects Both Profit and Planet",
+        "Smarter daily ordering creates measurable value across customer experience, food sustainability, and store-team productivity.",
     )
 
-    pillars = [
-        (
-            "01  ·  CUSTOMERS",
-            "Keep Everyday Essentials In Stock",
-            C_TEAL,
-            [
-                ("Higher shelf availability:", "Anticipates weekend rushes and payday spikes before shelves empty."),
-                ("Stronger basket size:", "Shoppers buy more when their full grocery list is available in one trip."),
-                ("Consistent experience:", "Works reliably across all 53 store formats—from neighborhood shops to mega-stores."),
-            ],
-        ),
-        (
-            "02  ·  MARGINS & SUSTAINABILITY",
-            "Cut Preventable Food Waste",
-            C_GREEN,
-            [
-                ("Less spoilage:", "Directly targets perishable aisles—Produce, Dairy, Bakery, Meats, Poultry, Deli."),
-                ("Fewer markdowns:", "Protects gross margin by avoiding panic end-of-week discounting."),
-                ("Environmental win:", "Ordering accurately reduces food waste before it ever enters the store."),
-            ],
-        ),
-        (
-            "03  ·  STORE TEAMS",
-            "Turn Guesswork Into Confidence",
-            C_SLATE,
-            [
-                ("Save manager hours:", "Replaces spreadsheet guesswork with clear, ready-to-review order quantities."),
-                ("Explainable trust:", "Managers see WHY a number went up or down—no mystery \"black box.\""),
-                ("Test before acting:", "Teams can preview promotion or holiday impacts before placing orders."),
-            ],
-        ),
+    cards3 = [
+        ("01", "Protect Customer Loyalty", C_EMERALD, "Keep everyday essentials—milk, bread, produce, beverages—in stock during peak weekends and paydays so shoppers complete their full basket."),
+        ("02", "Cut Preventable Food Waste", C_CORAL, "Perishable aisles represent the biggest spoilage risk. Preventing over-ordering before trucks roll protects margins and keeps edible food out of landfills."),
+        ("03", "Empower Store Managers", C_OCHRE, "Store managers don't have time to decode complex spreadsheets. Clear order plans plus plain-English explanations turn hours of guesswork into minutes of confident review."),
     ]
-
-    for idx, (tag, head, accent, pts) in enumerate(pillars):
+    for idx, (num, head, col, body) in enumerate(cards3):
         x = 0.65 + idx * 4.10
-        add_rect(s3, x, 1.75, 3.83, 4.10, C_WHITE, C_BORDER)
-        add_rect(s3, x, 1.75, 3.83, 0.10, accent, radius=False)
-        add_textbox(s3, x + 0.24, 1.98, 3.35, 0.30, tag, font_size=10, bold=True, color=accent)
-        add_textbox(s3, x + 0.24, 2.28, 3.35, 0.62, head, font_size=16.5, bold=True, color=C_NAVY)
-        add_bullets(s3, x + 0.24, 3.00, 3.35, 2.70, pts, font_size=12.5, space_after=8)
+        add_box(s3, x, 1.78, 3.83, 3.85, C_WHITE, C_RULE)
+        add_text(s3, x + 0.28, 1.98, 1.0, 0.60, num, font_size=30, bold=True, color=col, font_name=FONT_DISPLAY)
+        add_box(s3, x + 0.28, 2.66, 0.70, 0.04, col)
+        add_text(s3, x + 0.28, 2.84, 3.28, 0.55, head, font_size=16.5, bold=True, color=C_CHARCOAL, font_name=FONT_DISPLAY)
+        add_text(s3, x + 0.28, 3.52, 3.28, 1.90, body, font_size=13, color=C_MUTED)
 
-    # Bottom quote/takeaway strip
-    add_rect(s3, 0.65, 6.05, 12.03, 0.78, C_TEAL_LIGHT, C_TEAL)
-    add_textbox(
+    add_box(s3, 0.65, 5.88, 12.03, 0.88, C_SAGE, C_EMERALD_MID)
+    add_text(
         s3,
-        0.92,
-        6.20,
-        11.5,
-        0.48,
-        "Bottom line: Grocery chains typically operate on 1–3% net margins—cutting forecast errors directly protects both profit and the planet.",
+        0.95,
+        6.03,
+        11.4,
+        0.58,
+        "Key insight: Even a 5-point jump in forecast accuracy across 53 stores prevents hundreds of thousands of mis-ordered units every two weeks.",
         font_size=13.5,
         bold=True,
-        color=C_TEAL,
+        color=C_EMERALD,
         valign=MSO_ANCHOR.MIDDLE,
     )
-    add_footer(s3, 3, total)
+    add_editorial_footer(s3, 3, total)
     set_notes(
         s3,
         "[TIME: 1:15]\n"
-        "KEY POINTS:\n"
-        "• Grocery retail runs on thin margins—often just 1% to 3%.\n"
-        "• That means forecasting isn't an academic exercise; it touches three core pillars:\n"
-        "  1. Customers: keeping staples on the shelf during peak demand.\n"
-        "  2. Margins & sustainability: reducing perishable food waste and clearance markdowns.\n"
-        "  3. People: giving store managers transparent tools they actually trust and understand.\n"
-        "TRANSITION: That's exactly what we built StockWise AI to deliver. Let's look at how it works—in plain English.",
+        "• Supermarkets operate on razor-thin 1% to 3% net margins.\n"
+        "• That means preventing both stockouts and spoilage isn't a small optimization—it directly moves the needle on customer retention, profitability, and food-waste sustainability.\n"
+        "TRANSITION: Let's look at how StockWise AI solves this in four straightforward steps.",
     )
 
     # ==================================================================
     # SLIDE 4 — OUR SOLUTION (~1:15)
     # ==================================================================
-    s4 = prs.slides.add_slide(blank_layout)
-    add_header(
+    s4 = prs.slides.add_slide(blank)
+    add_editorial_header(
         s4,
+        "03",
         "The Solution",
-        "Meet StockWise AI: From Sales History to Clear Store Decisions",
-        "One unified workflow that learns each store's unique rhythm, predicts the next 16 days, and explains every recommendation.",
+        "StockWise AI: Four Steps From Raw Sales to Confident Orders",
+        "Designed to be accurate enough for chain-wide planning and clear enough for every store manager to trust.",
     )
 
-    steps = [
-        ("1", "Learn Real Store Rhythms", "Analyzes 2+ years of daily sales across 53 stores & 14 core grocery categories—learning how weekends, holidays, paydays, and promotions affect each aisle.", C_SLATE),
-        ("2", "Forecast 16 Days Ahead", "Predicts daily unit demand for every store and category without peeking into the future, automatically adapting to local store behavior.", C_TEAL),
-        ("3", "Build Order Plans", "Turns forecasts into manager-ready order quantities using adjustable safety cushions, target in-stock levels (80%–99%), and stock on hand.", C_AMBER),
-        ("4", "Explain & Simulate", "An interactive AI assistant answers \"Why?\" in plain English and lets managers test \"What if we run a promotion?\" before ordering.", C_GREEN),
+    flow = [
+        ("STEP 01", "Learn Store Rhythms", "Studies 2+ years of sales across 53 stores & 14 daily grocery aisles—capturing weekends, holidays, paydays, and promotions.", C_EMERALD),
+        ("STEP 02", "Forecast 16 Days Ahead", "Predicts daily demand for every store and aisle using only information genuinely available ahead of time.", C_EMERALD_MID),
+        ("STEP 03", "Build Order Plans", "Converts forecasts into manager-ready order quantities using adjustable coverage days, in-stock targets (80%–99%), and stock on hand.", C_OCHRE),
+        ("STEP 04", "Explain & Simulate", "Pairs an interactive dashboard with a plain-English AI assistant that explains 'Why?' and runs live 'What-If' tests.", C_CORAL),
     ]
+    for idx, (tag, head, body, col) in enumerate(flow):
+        y = 1.72 + idx * 1.24
+        # Left colored step pill
+        add_box(s4, 0.65, y, 1.55, 1.04, col)
+        add_text(s4, 0.65, y, 1.55, 1.04, tag, font_size=12, bold=True, color=C_WHITE, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+        # Right white description card
+        add_box(s4, 2.20, y, 10.48, 1.04, C_WHITE, C_RULE)
+        add_text(s4, 2.48, y + 0.14, 3.10, 0.76, head, font_size=15.5, bold=True, color=C_CHARCOAL, font_name=FONT_DISPLAY, valign=MSO_ANCHOR.MIDDLE)
+        add_box(s4, 5.65, y + 0.22, 0.015, 0.60, C_RULE)
+        add_text(s4, 5.90, y + 0.14, 6.55, 0.76, body, font_size=12.8, color=C_MUTED, valign=MSO_ANCHOR.MIDDLE)
 
-    for idx, (num, head, desc, col) in enumerate(steps):
-        x = 0.65 + idx * 3.08
-        add_rect(s4, x, 1.85, 2.82, 3.65, C_WHITE, C_BORDER)
-        # Number circle
-        circ = s4.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x + 0.24), Inches(2.08), Inches(0.56), Inches(0.56))
-        circ.fill.solid()
-        circ.fill.fore_color.rgb = col
-        circ.line.fill.background()
-        tf = circ.text_frame
-        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
-        p = tf.paragraphs[0]
-        p.alignment = PP_ALIGN.CENTER
-        r = p.add_run()
-        r.text = num
-        r.font.name = FONT_MAIN
-        r.font.size = Pt(18)
-        r.font.bold = True
-        r.font.color.rgb = C_WHITE
-
-        add_textbox(s4, x + 0.24, 2.80, 2.34, 0.60, head, font_size=15.5, bold=True, color=C_NAVY)
-        add_textbox(s4, x + 0.24, 3.45, 2.34, 1.88, desc, font_size=12.2, color=C_INK)
-
-        # Arrow connector between cards
-        if idx < 3:
-            arr = add_textbox(s4, x + 2.83, 3.35, 0.25, 0.45, "→", font_size=20, bold=True, color=C_MUTED, align=PP_ALIGN.CENTER)
-
-    # Scope strip
-    add_rect(s4, 0.65, 5.75, 12.03, 1.05, C_WHITE, C_BORDER)
-    scope_items = [
-        ("2+ Years", "Historical sales studied\n(Jun 2015 – Jul 2017)"),
-        ("53 Stores", "Full retail chain coverage\n(5 store formats, A–E)"),
-        ("14 Aisles", "Core daily grocery categories\n(Produce, Dairy, Beverages…)"),
-        ("11,872", "Individual store-aisle-day\nforecasts tested rigorously"),
-    ]
-    for idx, (val, lbl) in enumerate(scope_items):
-        x = 0.85 + idx * 2.95
-        add_textbox(s4, x, 5.88, 2.75, 0.40, val, font_size=20, bold=True, color=C_TEAL)
-        add_textbox(s4, x, 6.26, 2.75, 0.46, lbl, font_size=10.5, color=C_MUTED)
-
-    add_footer(s4, 4, total)
+    add_editorial_footer(s4, 4, total)
     set_notes(
         s4,
         "[TIME: 1:15]\n"
-        "KEY POINTS:\n"
-        "• StockWise AI isn't just a spreadsheet model—it's an end-to-end decision assistant in four clear steps:\n"
-        "  1. Learn how real shoppers behave across 53 stores and 14 core grocery categories.\n"
-        "  2. Forecast daily demand 16 days ahead.\n"
-        "  3. Translate those forecasts into practical order quantities tailored to each manager's risk tolerance.\n"
-        "  4. Let managers ask 'Why?' and test 'What if?' scenarios interactively.\n"
-        "TRANSITION: Before looking at accuracy, let's see what real shopper patterns our system uncovered in the store data.",
+        "• Here is the complete StockWise AI workflow in four clear steps:\n"
+        "  1. Learn how real shoppers behave over 2+ years across 53 stores and 14 core grocery categories.\n"
+        "  2. Forecast 16 days ahead without any data leakage.\n"
+        "  3. Translate forecasts into practical order quantities with safety cushions.\n"
+        "  4. Let managers question any prediction in plain English or simulate 'What-If' promotions.\n"
+        "TRANSITION: First, let's see the real shopper rhythms our system discovered in the store data.",
     )
 
     # ==================================================================
-    # SLIDE 5 — WHAT DRIVES GROCERY DEMAND (REAL DATA INSIGHTS) (~1:30)
+    # SLIDE 5 — SHOPPER RHYTHMS (EDA) (~1:15)
     # ==================================================================
-    s5 = prs.slides.add_slide(blank_layout)
-    add_header(
+    s5 = prs.slides.add_slide(blank)
+    add_editorial_header(
         s5,
+        "04",
         "Shopper Insights",
-        "Shoppers Follow Clear Rhythms—And StockWise AI Learns Them",
-        "Two years of historical store data reveal predictable demand swings that flat averages completely miss.",
+        "Predictable Demand Swings That Flat Averages Completely Miss",
+        "Analysis of 2+ years of store history (Jun 2015 – Jul 2017) across 53 Favorita supermarkets.",
     )
 
-    add_rect(s5, 0.65, 1.65, 12.03, 4.30, C_WHITE, C_BORDER)
+    add_box(s5, 0.65, 1.66, 12.03, 4.18, C_WHITE, C_RULE)
     s5.shapes.add_picture(str(charts["eda_drivers"]), Inches(0.85), Inches(1.78), width=Inches(11.63))
 
-    # 3 crisp insight pills along the bottom
-    ins = [
-        ("Weekend Surge (+30%)", "Saturday & Sunday sales jump ~30% above Monday–Friday, with Thursday as the quietest day."),
-        ("Holidays & Promos (+9–11%)", "Holiday/event days average +9% higher overall—though business-district stores behave very differently!"),
-        ("December Peak (+34%)", "Holiday-season grocery demand surges a full third above a typical month."),
+    notes5 = [
+        ("Weekend Surge (+30%)", "Saturday & Sunday volume jumps 30% above weekdays; Thursday is the quietest day (−16%).", C_EMERALD),
+        ("Holidays & Promos (+9–11%)", "National/local holidays and heavy promo days create sharp swings—varying sharply by store neighborhood.", C_CORAL),
+        ("December Peak (+34%)", "Holiday-season grocery traffic rises a full third above a typical month.", C_OCHRE),
     ]
-    for idx, (h, b) in enumerate(ins):
+    for idx, (h, b, col) in enumerate(notes5):
         x = 0.65 + idx * 4.10
-        add_rect(s5, x, 6.08, 3.83, 0.85, C_WHITE, C_BORDER)
-        add_textbox(s5, x + 0.18, 6.14, 3.48, 0.28, h, font_size=11.5, bold=True, color=C_TEAL)
-        add_textbox(s5, x + 0.18, 6.40, 3.48, 0.48, b, font_size=10, color=C_MUTED)
+        add_box(s5, x, 5.98, 3.83, 0.88, C_WHITE, C_RULE)
+        add_box(s5, x, 5.98, 0.08, 0.88, col)
+        add_text(s5, x + 0.20, 6.04, 3.50, 0.28, h, font_size=11.5, bold=True, color=col)
+        add_text(s5, x + 0.20, 6.32, 3.50, 0.48, b, font_size=10, color=C_MUTED)
 
-    add_footer(s5, 5, total)
+    add_editorial_footer(s5, 5, total)
     set_notes(
         s5,
-        "[TIME: 1:30]\n"
-        "KEY POINTS:\n"
-        "• Here's what two years of real store history show us.\n"
-        "• Left chart: Demand swings dramatically across the week—Thursday is 16% below average, while Sunday is 22% above average. Weekends are roughly 30% busier than weekdays.\n"
-        "• Right chart: Holidays, heavy promotions, and December seasonality all create major spikes.\n"
-        "• Even more importantly, not every store reacts the same way—which we'll see in a striking real-world example in a moment.\n"
-        "TRANSITION: Now let's look at how accurately StockWise AI predicts demand compared to traditional ordering methods.",
+        "[TIME: 1:15]\n"
+        "• Real grocery demand is anything but flat.\n"
+        "• Weekends surge 30% above Monday through Friday; December climbs 34% above average; heavy promotion days and holidays create large spikes—and as we'll see shortly, downtown office-district stores can drop sharply on holidays.\n"
+        "TRANSITION: Now let's see how well StockWise AI predicts these swings—measured in plain-English business metrics.",
     )
 
     # ==================================================================
-    # SLIDE 6 — PROVEN RESULTS (~1:30)
+    # SLIDE 6 — PROVEN RESULTS IN EASY-TO-EXPLAIN METRICS (~1:30)
     # ==================================================================
-    s6 = prs.slides.add_slide(blank_layout)
-    add_header(
+    s6 = prs.slides.add_slide(blank)
+    add_editorial_header(
         s6,
+        "05",
         "Proven Results",
-        f"{kpis['wape_reduction_pct']:.0f}% Fewer Forecast Errors Than Traditional Store Rules",
-        "Tested on 16 unseen days across all 53 stores and 14 grocery categories (11,872 store-aisle-day forecasts).",
+        f"{kpis['forecast_accuracy_pct']:.1f}% Accuracy, {kpis['fill_rate_pct']:.1f}% Direct Fill Rate, and 31% Smaller Daily Misses",
+        "Evaluated on 11,872 unseen store-aisle-days across all 53 stores using practical, easy-to-explain retail metrics.",
     )
 
-    # 3 Hero KPI cards on top
-    top_kpis = [
-        (f"−{kpis['wape_reduction_pct']:.1f}%", "Forecast Error Reduction", f"Down from {kpis['baseline_wape_pct']:.1f}% (simple 3-week rule) to {kpis['wape_pct']:.1f}%", C_TEAL),
-        (f"{kpis['wape_pct']:.1f}%", "Overall Forecast Error", "Beats flat averages, basic AI, and traditional rules across the board", C_SLATE),
-        (f"+{kpis['bias_pct']:.1f}%", "Near-Zero Forecast Bias", "Balanced forecasts—neither systematically starving shelves nor flooding backrooms", C_GREEN),
+    # Top 4-metric executive strip
+    m6 = [
+        (f"{kpis['forecast_accuracy_pct']:.1f}%", "Forecast Accuracy", f"Simple rule: {kpis['baseline_accuracy_pct']:.1f}%", C_EMERALD),
+        (f"{kpis['fill_rate_pct']:.1f}%", "Direct Fill Rate", f"Demand met before safety stock (+{kpis['fill_rate_gain_pp']:.1f} pp)", C_EMERALD_MID),
+        (f"{kpis['mae_units']:,.0f} units", "Avg Daily Miss / Aisle", f"Down 31% from {kpis['baseline_mae_units']:,.0f} u simple rule", C_CORAL),
+        (f"{kpis['within_15_pct_rate']:.1f}%", "Within ±15% Hit Rate", f"Up from {kpis['baseline_within_15_pct_rate']:.1f}% (+{kpis['within_15_gain_pp']:.1f} pp)", C_OCHRE),
     ]
-    for idx, (val, title, sub, col) in enumerate(top_kpis):
-        x = 0.65 + idx * 4.10
-        add_rect(s6, x, 1.65, 3.83, 1.32, C_WHITE, C_BORDER)
-        add_rect(s6, x, 1.65, 0.10, 1.32, col, radius=False)
-        add_textbox(s6, x + 0.25, 1.74, 3.4, 0.50, val, font_size=28, bold=True, color=col)
-        add_textbox(s6, x + 0.25, 2.24, 3.4, 0.28, title, font_size=12, bold=True, color=C_NAVY)
-        add_textbox(s6, x + 0.25, 2.50, 3.4, 0.42, sub, font_size=9.8, color=C_MUTED)
+    for idx, (val, head, sub, col) in enumerate(m6):
+        x = 0.65 + idx * 3.06
+        add_box(s6, x, 1.64, 2.86, 1.28, C_WHITE, C_RULE)
+        add_box(s6, x, 1.64, 2.86, 0.08, col)
+        add_text(s6, x + 0.18, 1.80, 2.52, 0.44, val, font_size=24, bold=True, color=col, font_name=FONT_DISPLAY)
+        add_text(s6, x + 0.18, 2.26, 2.52, 0.25, head, font_size=11.5, bold=True, color=C_CHARCOAL)
+        add_text(s6, x + 0.18, 2.50, 2.52, 0.36, sub, font_size=9.5, color=C_MUTED)
 
-    # Chart container
-    add_rect(s6, 0.65, 3.12, 12.03, 3.80, C_WHITE, C_BORDER)
-    s6.shapes.add_picture(str(charts["benchmark_trend"]), Inches(0.85), Inches(3.20), width=Inches(11.63))
+    add_box(s6, 0.65, 3.06, 12.03, 3.80, C_WHITE, C_RULE)
+    s6.shapes.add_picture(str(charts["benchmark_metrics"]), Inches(0.85), Inches(3.15), width=Inches(11.63))
 
-    add_footer(s6, 6, total)
+    add_editorial_footer(s6, 6, total)
     set_notes(
         s6,
         "[TIME: 1:30]\n"
-        "KEY POINTS:\n"
-        "• To prove this works in the real world, we hid the final 16 days of store data and tested StockWise AI against traditional methods.\n"
-        "• Look at the left chart: a flat 28-day average has 20.5% error; a simple 3-week weekday rule has 17.7% error; StockWise AI drops that all the way to 12.2%—a 31% reduction in forecast error.\n"
-        "• Look at the right chart: notice how closely our teal dashed line tracks actual daily sales across all 53 stores, especially during the sharp holiday dips where the amber rule-of-thumb overshoots.\n"
-        "TRANSITION: Let's zoom in on one of those exact holiday days to see the real operational impact.",
+        "• Instead of abstract math jargon, here is how StockWise AI performs in plain retail terms:\n"
+        "  - Forecast Accuracy rises from 82.3% (simple 3-week rule) to 87.8%.\n"
+        "  - Direct Fill Rate—the share of shopper demand covered before adding any safety stock—jumps to 94.8%.\n"
+        "  - Average Daily Miss per aisle drops 31%, from 185 units down to 128 units.\n"
+        "  - And 60.5% of all aisle-days land within ±15% of actual sales, up from 48.5% with the simple rule.\n"
+        "• On top of that, StockWise AI explains 96.7% of daily sales variation (R² = 0.967) and wins head-to-head on 60%+ of all aisle-days.\n"
+        "TRANSITION: What do those accuracy gains actually mean in terms of prevented stockouts and prevented waste?",
     )
 
     # ==================================================================
-    # SLIDE 7 — REAL-WORLD CASE STUDY (~1:30)
+    # SLIDE 7 — REAL INVENTORY RISK PREVENTED & DAY-TYPE RESILIENCE (~1:30)
     # ==================================================================
-    s7 = prs.slides.add_slide(blank_layout)
-    add_header(
+    s7 = prs.slides.add_slide(blank)
+    add_editorial_header(
         s7,
-        "Real-World Case Study",
-        f"Holiday Spotlight: Preventing {exp_aug11['error_saved_vs_baseline_units']:,.0f} Units of Over-Ordering in One Aisle",
-        "Store 1 (Quito business district) · Beverages aisle · Friday, August 11 (Ecuador Independence Day holiday).",
+        "06",
+        "Operational Impact",
+        f"Prevented {kpis['unmet_demand_saved_units']/1e3:,.0f}k Shortage Units & {kpis['excess_units_saved']/1e3:,.0f}k Surplus Units in 16 Days",
+        "StockWise AI cuts BOTH stockout exposure and overstock waste simultaneously—especially on holidays and weekends.",
     )
 
-    # Left: Chart card
-    add_rect(s7, 0.65, 1.72, 6.75, 4.95, C_WHITE, C_BORDER)
-    s7.shapes.add_picture(str(charts["holiday_case"]), Inches(0.82), Inches(2.05), width=Inches(6.40))
+    add_box(s7, 0.65, 1.66, 12.03, 3.88, C_WHITE, C_RULE)
+    s7.shapes.add_picture(str(charts["inventory_impact"]), Inches(0.85), Inches(1.75), width=Inches(11.63))
 
-    # Right: Storytelling narrative cards
-    add_rect(s7, 7.65, 1.72, 5.03, 1.48, C_AMBER_LIGHT, C_AMBER)
-    add_textbox(s7, 7.90, 1.85, 4.55, 0.30, "WHAT THE SIMPLE RULE DID WRONG", font_size=10.5, bold=True, color=C_AMBER)
-    add_textbox(
-        s7,
-        7.90,
-        2.16,
-        4.55,
-        0.95,
-        f"It averaged the previous 3 Fridays and predicted {exp_aug11['simple_baseline']:,.0f} units—completely unaware that Aug 11 was a national holiday when downtown Quito offices closed.",
-        font_size=12.5,
-        color=C_INK,
-    )
+    # Bottom 3 operational takeaway tiles
+    imp_tiles = [
+        (f"−{kpis['unmet_demand_reduction_pct']:.0f}% Shortage Units", f"Cut unmet demand from {kpis['baseline_unmet_demand_units']/1e3:,.0f}k to {kpis['unmet_demand_units']/1e3:,.0f}k units—protecting shelf availability.", C_CORAL),
+        (f"−{kpis['excess_units_reduction_pct']:.0f}% Surplus Units", f"Cut over-ordered units from {kpis['baseline_excess_units']/1e3:,.0f}k to {kpis['excess_units']/1e3:,.0f}k units—directly reducing waste.", C_EMERALD),
+        ("Biggest Lift on Holidays", "Traditional rules fail hardest on holidays & weekends; StockWise AI adapts automatically to calendar shifts.", C_OCHRE),
+    ]
+    for idx, (h, b, col) in enumerate(imp_tiles):
+        x = 0.65 + idx * 4.10
+        add_box(s7, x, 5.72, 3.83, 1.12, C_WHITE, C_RULE)
+        add_box(s7, x, 5.72, 3.83, 0.08, col)
+        add_text(s7, x + 0.20, 5.88, 3.45, 0.30, h, font_size=13, bold=True, color=col, font_name=FONT_DISPLAY)
+        add_text(s7, x + 0.20, 6.20, 3.45, 0.56, b, font_size=10.5, color=C_MUTED)
 
-    add_rect(s7, 7.65, 3.38, 5.03, 1.65, C_TEAL_LIGHT, C_TEAL)
-    add_textbox(s7, 7.90, 3.51, 4.55, 0.30, "WHAT STOCKWISE AI GOT RIGHT", font_size=10.5, bold=True, color=C_TEAL)
-    add_textbox(
-        s7,
-        7.90,
-        3.82,
-        4.55,
-        1.10,
-        f"StockWise AI recognized BOTH the national holiday AND Store 1's historical holiday pattern, dropping its forecast to {exp_aug11['model_forecast']:,.0f} units—right next to actual sales of {exp_aug11['actual_sales']:,.0f}.",
-        font_size=12.5,
-        color=C_INK,
-    )
-
-    add_rect(s7, 7.65, 5.21, 5.03, 1.46, C_WHITE, C_BORDER)
-    add_textbox(s7, 7.90, 5.34, 4.55, 0.30, "WHY THIS MATTERS AT CHAIN SCALE", font_size=10.5, bold=True, color=C_NAVY)
-    add_textbox(
-        s7,
-        7.90,
-        5.65,
-        4.55,
-        0.92,
-        f"That single prediction prevented ~{exp_aug11['error_saved_vs_baseline_units']:,.0f} units of error in ONE aisle of ONE store. Multiply that across 53 stores and 14 categories every holiday!",
-        font_size=12.5,
-        color=C_INK,
-    )
-
-    add_footer(s7, 7, total)
+    add_editorial_footer(s7, 7, total)
     set_notes(
         s7,
         "[TIME: 1:30]\n"
-        "KEY POINTS:\n"
-        "• Here is my favorite concrete example from our validation data.\n"
-        "• Friday, August 11 was Independence Day in Ecuador. Store 1 sits in a busy Quito district where commuters stay home on holidays.\n"
-        "• A simple 3-week Friday average blindly predicted 2,654 beverages. Actual demand was only 1,006.\n"
-        f"• StockWise AI predicted {exp_aug11['model_forecast']:,.0f}—saving over {exp_aug11['error_saved_vs_baseline_units']:,.0f} units of unnecessary over-ordering in just one aisle of one store on one day.\n"
-        "• Now imagine scaling that awareness to fresh produce, bakery, and dairy across all 53 stores.\n"
-        "TRANSITION: Next, let's see how a busy store manager actually uses this every morning.",
+        "• Here is the operational payoff translated directly into units on the shelf.\n"
+        "• Left chart: Over just 16 days across 53 stores, StockWise AI cut shortage (unmet demand) units by 36% AND cut surplus (overstock/waste) units by 27%—saving over 680,000 mis-ordered units compared to the simple 3-week rule.\n"
+        "• Right chart: Notice how StockWise AI outperforms across every day type—normal weekdays, weekends, paydays, and especially holidays.\n"
+        "TRANSITION: Let's zoom in on one exact holiday aisle to see how dramatic that difference looks in real life.",
     )
 
     # ==================================================================
-    # SLIDE 8 — BUILT FOR STORE MANAGERS: INTERACTIVE DASHBOARD (~1:15)
+    # SLIDE 8 — REAL HOLIDAY CASE STUDY (~1:15)
     # ==================================================================
-    s8 = prs.slides.add_slide(blank_layout)
-    add_header(
+    s8 = prs.slides.add_slide(blank)
+    add_editorial_header(
         s8,
+        "07",
+        "Case Study",
+        f"Holiday Spotlight: Preventing {exp_aug11['error_saved_vs_baseline_units']:,.0f} Surplus Units in One Aisle",
+        "Store 1 (downtown Quito) · Beverages aisle · Friday, August 11 (Ecuador Independence Day holiday).",
+    )
+
+    add_box(s8, 0.65, 1.68, 6.65, 5.05, C_WHITE, C_RULE)
+    s8.shapes.add_picture(str(charts["holiday_case"]), Inches(0.82), Inches(2.05), width=Inches(6.30))
+
+    # Right 3 editorial callout cards
+    story_cards = [
+        ("WHAT THE SIMPLE RULE MISSED", C_OCHRE, C_OCHRE_LIGHT, f"It blindly averaged the past three Fridays and called for {exp_aug11['simple_baseline']:,.0f} units—ignoring that Aug 11 was a national holiday when office commuters stayed home."),
+        ("HOW STOCKWISE AI RESPONDED", C_EMERALD, C_SAGE, f"It combined the holiday calendar with Store 1's neighborhood pattern and dropped the forecast to {exp_aug11['model_forecast']:,.0f} units—right next to actual sales of {exp_aug11['actual_sales']:,.0f}."),
+        ("CHAIN-WIDE TAKEAWAY", C_CORAL, C_CORAL_LIGHT, f"That single forecast prevented ~{exp_aug11['error_saved_vs_baseline_units']:,.0f} surplus units in ONE aisle of ONE store. Now multiply that across 53 stores and perishable categories like Produce and Dairy."),
+    ]
+    for idx, (tag, col, bg_c, body) in enumerate(story_cards):
+        y = 1.68 + idx * 1.74
+        add_box(s8, 7.55, y, 5.13, 1.56, bg_c, col)
+        add_text(s8, 7.80, y + 0.16, 4.65, 0.28, tag, font_size=10, bold=True, color=col)
+        add_text(s8, 7.80, y + 0.46, 4.65, 0.98, body, font_size=12.3, color=C_CHARCOAL)
+
+    add_editorial_footer(s8, 8, total)
+    set_notes(
+        s8,
+        "[TIME: 1:15]\n"
+        "• On Friday, August 11—Ecuador's Independence Day—Store 1 in downtown Quito saw beverage sales drop to 1,006 units because commuters were off work.\n"
+        "• The simple 3-week Friday average blindly ordered 2,654 units. StockWise AI forecast 1,246 units—preventing over 1,400 surplus units in one aisle on one day.\n"
+        "TRANSITION: Now let's see how store managers use these forecasts day-to-day in our interactive dashboard.",
+    )
+
+    # ==================================================================
+    # SLIDE 9 — INTERACTIVE DASHBOARD FOR MANAGERS (~1:15)
+    # ==================================================================
+    s9 = prs.slides.add_slide(blank)
+    add_editorial_header(
+        s9,
+        "08",
         "Manager Experience",
-        "An Interactive Dashboard Designed for Real-World Store Decisions",
-        "No spreadsheets or coding required—managers adjust simple business levers and get immediate order guidance.",
+        "Interactive Dashboard: Turning Forecasts Into Reviewable Orders",
+        "Built in Streamlit so store managers can filter any store, adjust simple business sliders, and export an order plan in seconds.",
     )
 
-    # Left column: 3 Manager Controls
-    add_rect(s8, 0.65, 1.72, 4.45, 5.05, C_WHITE, C_BORDER)
-    add_textbox(s8, 0.92, 1.94, 3.9, 0.38, "Simple Manager Controls", font_size=16, bold=True, color=C_NAVY)
+    # Left panel: Simple business controls
+    add_box(s9, 0.65, 1.68, 4.40, 5.05, C_WHITE, C_RULE)
+    add_text(s9, 0.90, 1.88, 3.9, 0.38, "Four Simple Manager Levers", font_size=15.5, bold=True, color=C_EMERALD, font_name=FONT_DISPLAY)
     add_bullets(
-        s8,
-        0.92,
-        2.44,
+        s9,
+        0.90,
+        2.36,
         3.9,
-        3.15,
+        3.25,
         [
-            ("Pick Store & Aisle:", "View chain-wide totals or drill into any of the 53 stores and 14 grocery categories."),
-            ("Set Days to Cover (1–16):", "Match each store's delivery schedule—whether restocking every 3 days or weekly."),
-            ("Choose In-Stock Target:", "Dial between 80% (lean/low waste) and 99% (never run out on staples)."),
-            ("Enter Stock on Hand:", "Automatically subtracts current inventory and flags \"Low stock\" alerts."),
+            ("Store & Aisle Filter:", "Inspect chain-wide rollups or drill into any of 53 stores and 14 aisles."),
+            ("Days to Cover (1–16):", "Match each store's actual delivery schedule."),
+            ("Target In-Stock Rate:", "Choose 80%, 90%, 95%, or 99% to balance waste vs. shelf availability."),
+            ("Current Stock on Hand:", "Automatically deducts on-hand inventory and flags 'Low stock' aisles."),
         ],
-        font_size=12.5,
-        space_after=10,
+        font_size=12.3,
+        dot_color=C_EMERALD_MID,
     )
-    add_rect(s8, 0.92, 5.75, 3.90, 0.78, C_TEAL_LIGHT, C_TEAL)
-    add_textbox(
-        s8,
-        1.08,
-        5.84,
-        3.58,
-        0.60,
-        "Human-in-the-loop by design: Advice for a manager to review & export—never blind automatic ordering.",
-        font_size=11,
-        bold=True,
-        color=C_TEAL,
-    )
+    add_box(s9, 0.90, 5.78, 3.90, 0.74, C_SAGE, C_EMERALD_MID)
+    add_text(s9, 1.05, 5.86, 3.60, 0.58, "Humans stay in control: every number is reviewable advice—never blind autopilot.", font_size=11, bold=True, color=C_EMERALD)
 
-    # Right column: Real Sample Order Plan Table (Store 1, 7 days, 90% service level, 2d on hand)
-    add_rect(s8, 5.35, 1.72, 7.33, 5.05, C_WHITE, C_BORDER)
-    add_textbox(s8, 5.62, 1.94, 6.8, 0.36, "Live Output Example — Store 1 Recommended Orders (7 Days)", font_size=15.5, bold=True, color=C_NAVY)
-    add_textbox(s8, 5.62, 2.28, 6.8, 0.30, "Assumptions: 7-day coverage · 90% target in-stock level · 2 days stock currently on hand", font_size=10.5, color=C_MUTED)
+    # Right panel: Real Store 1 Order Table
+    add_box(s9, 5.30, 1.68, 7.38, 5.05, C_WHITE, C_RULE)
+    add_text(s9, 5.56, 1.88, 6.85, 0.36, "Live Example — Store 1 Recommended Orders (Next 7 Days)", font_size=15, bold=True, color=C_CHARCOAL, font_name=FONT_DISPLAY)
+    add_text(s9, 5.56, 2.22, 6.85, 0.28, "90% target in-stock rate · 2 days current stock on hand · 1-click CSV download", font_size=10.5, color=C_MUTED)
 
     top_rows = restock_s1.head(7)
-    tbl_shape = s8.shapes.add_table(len(top_rows) + 1, 5, Inches(5.62), Inches(2.70), Inches(6.78), Inches(3.25))
+    tbl_shape = s9.shapes.add_table(len(top_rows) + 1, 5, Inches(5.56), Inches(2.62), Inches(6.86), Inches(3.25))
     tbl = tbl_shape.table
-    col_widths = [2.05, 1.20, 1.15, 1.25, 1.13]
-    for i, w in enumerate(col_widths):
+    for i, w in enumerate([2.10, 1.20, 1.18, 1.25, 1.13]):
         tbl.columns[i].width = Inches(w)
 
     headers = ["Product Aisle", "7-Day Demand", "Safety Cushion", "Order Qty", "Status"]
-    for c_idx, h in enumerate(headers):
-        cell = tbl.cell(0, c_idx)
+    for ci, h in enumerate(headers):
+        cell = tbl.cell(0, ci)
         cell.fill.solid()
-        cell.fill.fore_color.rgb = C_SLATE
+        cell.fill.fore_color.rgb = C_EMERALD
         cell.vertical_anchor = MSO_ANCHOR.MIDDLE
         p = cell.text_frame.paragraphs[0]
-        p.alignment = PP_ALIGN.LEFT if c_idx == 0 else PP_ALIGN.RIGHT if c_idx < 4 else PP_ALIGN.CENTER
+        p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.RIGHT if ci < 4 else PP_ALIGN.CENTER
         r = p.add_run()
         r.text = h
-        r.font.name = FONT_MAIN
+        r.font.name = FONT_BODY
         r.font.size = Pt(10.5)
         r.font.bold = True
         r.font.color.rgb = C_WHITE
 
-    for r_idx, (_, row) in enumerate(top_rows.iterrows(), start=1):
-        vals = [
-            str(row["family"]),
-            f"{int(row['forecast_demand']):,}",
-            f"{int(row['safety_stock']):,}",
-            f"{int(row['order_quantity']):,}",
-            str(row["status"]),
-        ]
-        bg_row = C_WHITE if r_idx % 2 == 1 else C_BG
-        for c_idx, v in enumerate(vals):
-            cell = tbl.cell(r_idx, c_idx)
+    for ri, (_, row) in enumerate(top_rows.iterrows(), start=1):
+        vals = [str(row["family"]), f"{int(row['forecast_demand']):,}", f"{int(row['safety_stock']):,}", f"{int(row['order_quantity']):,}", str(row["status"])]
+        bg_r = C_WHITE if ri % 2 == 1 else C_CREAM
+        for ci, v in enumerate(vals):
+            cell = tbl.cell(ri, ci)
             cell.fill.solid()
-            cell.fill.fore_color.rgb = C_AMBER_LIGHT if (c_idx == 4 and v == "Low stock") else bg_row
+            cell.fill.fore_color.rgb = C_CORAL_LIGHT if (ci == 4 and v == "Low stock") else bg_r
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
             p = cell.text_frame.paragraphs[0]
-            p.alignment = PP_ALIGN.LEFT if c_idx == 0 else PP_ALIGN.RIGHT if c_idx < 4 else PP_ALIGN.CENTER
+            p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.RIGHT if ci < 4 else PP_ALIGN.CENTER
             r = p.add_run()
             r.text = v
-            r.font.name = FONT_MAIN
+            r.font.name = FONT_BODY
             r.font.size = Pt(10.5)
-            r.font.bold = c_idx in (0, 3, 4)
-            r.font.color.rgb = C_AMBER if (c_idx == 4 and v == "Low stock") else C_TEAL if c_idx == 3 else C_INK
+            r.font.bold = ci in (0, 3, 4)
+            r.font.color.rgb = C_CORAL if (ci == 4 and v == "Low stock") else C_EMERALD if ci == 3 else C_CHARCOAL
 
-    add_textbox(
-        s8,
-        5.62,
-        6.10,
-        6.8,
-        0.52,
-        "Order formula:  Forecast Demand  +  Safety Cushion  −  Stock on Hand  =  Recommended Order  (1-click CSV export)",
-        font_size=10.5,
-        bold=True,
-        color=C_MUTED,
-    )
-    add_footer(s8, 8, total)
+    add_text(s9, 5.56, 6.08, 6.85, 0.48, "Formula:  Forecast Demand  +  Safety Cushion  −  Stock on Hand  =  Recommended Order Quantity", font_size=10.5, bold=True, color=C_MUTED)
+    add_editorial_footer(s9, 9, total)
     set_notes(
-        s8,
+        s9,
         "[TIME: 1:15]\n"
-        "KEY POINTS:\n"
-        "• Great forecasts only create value if store teams actually use them.\n"
-        "• We built an interactive Streamlit dashboard where managers pick their store and aisle, dial in their delivery horizon and target in-stock level, and immediately see a prioritized order table.\n"
-        "• Notice the formula at the bottom: Forecast Demand + Safety Cushion minus Stock on Hand.\n"
-        "• Importantly, this is decision support—humans review, adjust, and approve final orders.\n"
-        "TRANSITION: But what happens when a manager looks at a number and asks, 'Wait—why is it telling me to order this much?' That's where our AI Agent comes in.",
+        "• The Streamlit dashboard puts everything at a store manager's fingertips in four tabs: Forecast & Metrics, Explore Data, Explain & What-If, and AI Agent.\n"
+        "• Managers choose their store, delivery window, target in-stock level, and current stock on hand—and immediately get a clean, exportable order plan.\n"
+        "TRANSITION: And whenever a manager asks 'Wait—why is this number so high or low?', they don't have to guess—they ask our AI Assistant.",
     )
 
     # ==================================================================
-    # SLIDE 9 — OPENING THE BLACK BOX: INTERACTIVE AI AGENT (~1:30)
+    # SLIDE 10 — EXPLAINABLE AI AGENT & LIVE WHAT-IF (~1:30)
     # ==================================================================
-    s9 = prs.slides.add_slide(blank_layout)
-    add_header(
-        s9,
+    s10 = prs.slides.add_slide(blank)
+    add_editorial_header(
+        s10,
+        "09",
         "Explainable AI Agent",
-        "Managers Can Ask \"Why?\"—And Test \"What If?\" Before Ordering",
-        "Most AI tools act like black boxes. StockWise AI explains every single forecast in plain English with verified math.",
+        "Ask \"Why?\" in Plain English—And Test \"What If?\" Before Ordering",
+        "Our AI assistant translates the forecasting engine into clear business answers and NEVER guesses or fabricates numbers.",
     )
 
-    # Left: Sample Q&A conversation mockup
-    add_rect(s9, 0.65, 1.72, 5.70, 5.05, C_WHITE, C_BORDER)
-    add_textbox(s9, 0.92, 1.92, 5.15, 0.36, "Plain-English Conversation With the Model", font_size=15, bold=True, color=C_NAVY)
+    # Left: Dialogue panel
+    add_box(s10, 0.65, 1.68, 5.72, 5.05, C_WHITE, C_RULE)
+    add_text(s10, 0.90, 1.88, 5.2, 0.34, "Interactive Store Assistant (With Audit Trail)", font_size=14.5, bold=True, color=C_EMERALD, font_name=FONT_DISPLAY)
 
-    # User bubble 1
-    add_rect(s9, 1.45, 2.40, 4.65, 0.56, C_SLATE, radius=True)
-    add_textbox(s9, 1.60, 2.48, 4.38, 0.42, "Manager: \"Why did Store 1 Beverages drop on Aug 11?\"", font_size=11.5, bold=True, color=C_WHITE)
+    add_box(s10, 1.35, 2.34, 4.78, 0.54, C_EMERALD, radius=True)
+    add_text(s10, 1.50, 2.42, 4.48, 0.38, "Manager: \"Why did Store 1 Beverages drop on Aug 11?\"", font_size=11.3, bold=True, color=C_WHITE)
 
-    # AI bubble 1
-    add_rect(s9, 0.92, 3.08, 4.95, 1.38, C_TEAL_LIGHT, C_TEAL, radius=True)
-    add_textbox(
-        s9,
-        1.08,
-        3.16,
-        4.65,
-        1.22,
-        f"StockWise AI: Aug 11 was Ecuador's Independence Day holiday. Store 1 is in downtown Quito where holiday traffic falls sharply—pulling the forecast down to {exp_aug11['model_forecast']:,.0f} units (vs. {exp_aug11['simple_baseline']:,.0f} from a simple weekly average).",
+    add_box(s10, 0.90, 3.00, 4.98, 1.36, C_SAGE, C_EMERALD_MID, radius=True)
+    add_text(
+        s10,
+        1.06,
+        3.08,
+        4.68,
+        1.20,
+        f"StockWise AI: Aug 11 was Ecuador's Independence Day holiday. Store 1 is in downtown Quito where holiday foot traffic drops—bringing the forecast to {exp_aug11['model_forecast']:,.0f} units (vs. {exp_aug11['simple_baseline']:,.0f} from a simple weekly rule).",
         font_size=11.2,
-        color=C_INK,
+        color=C_CHARCOAL,
     )
 
-    # User bubble 2
-    add_rect(s9, 1.45, 4.60, 4.65, 0.56, C_SLATE, radius=True)
-    add_textbox(s9, 1.60, 4.68, 4.38, 0.42, "Manager: \"What if we promote 20 items next Friday?\"", font_size=11.5, bold=True, color=C_WHITE)
+    add_box(s10, 1.35, 4.50, 4.78, 0.54, C_EMERALD, radius=True)
+    add_text(s10, 1.50, 4.58, 4.48, 0.38, "Manager: \"What if we promote 20 items that Friday?\"", font_size=11.3, bold=True, color=C_WHITE)
 
-    # AI bubble 2
-    add_rect(s9, 0.92, 5.28, 4.95, 0.92, C_GREEN_LIGHT, C_GREEN, radius=True)
-    add_textbox(
-        s9,
-        1.08,
-        5.36,
-        4.65,
-        0.78,
-        "StockWise AI: Runs the live forecasting engine with your scenario and reports the exact expected unit lift—plus a verifiable tool audit trail.",
+    add_box(s10, 0.90, 5.16, 4.98, 0.96, C_CORAL_LIGHT, C_CORAL, radius=True)
+    add_text(
+        s10,
+        1.06,
+        5.24,
+        4.68,
+        0.82,
+        "StockWise AI: Runs the live forecasting model with 20 promo items and returns the exact projected unit shift—backed by an expandable audit log of every calculation.",
         font_size=11.2,
-        color=C_INK,
+        color=C_CHARCOAL,
     )
-    add_textbox(s9, 0.92, 6.32, 5.15, 0.32, "Golden Rule: The AI assistant NEVER invents or guesses numbers.", font_size=10.5, bold=True, color=C_TEAL)
+    add_text(s10, 0.90, 6.26, 5.2, 0.32, "Works out-of-the-box with zero API key, or connects to Gemini / OpenAI.", font_size=10.5, bold=True, color=C_CORAL)
 
-    # Right: Plain-English Driver Chart + What-If callout
-    add_rect(s9, 6.60, 1.72, 6.08, 5.05, C_WHITE, C_BORDER)
-    s9.shapes.add_picture(str(charts["explain_drivers"]), Inches(6.74), Inches(1.86), width=Inches(5.80))
+    # Right: Plain-English Driver Chart + Architecture Pill
+    add_box(s10, 6.62, 1.68, 6.06, 5.05, C_WHITE, C_RULE)
+    s10.shapes.add_picture(str(charts["explain_drivers"]), Inches(6.72), Inches(1.82), width=Inches(5.85))
 
-    add_rect(s9, 6.85, 5.22, 5.58, 1.32, C_BG, C_BORDER)
-    add_textbox(s9, 7.05, 5.33, 5.2, 0.30, "HOW THIS BUILDS REAL TEAM ADOPTION", font_size=10.5, bold=True, color=C_NAVY)
+    add_box(s10, 6.86, 5.24, 5.58, 1.28, C_SAND, C_RULE)
+    add_text(s10, 7.06, 5.34, 5.2, 0.28, "HOW THE AI AGENT STAYS ACCURATE", font_size=10, bold=True, color=C_EMERALD)
     add_bullets(
-        s9,
-        7.05,
+        s10,
+        7.06,
         5.64,
         5.2,
-        0.85,
+        0.84,
         [
-            ("No black box:", "Every forecast breaks down into business drivers managers recognize."),
-            ("Works anywhere:", "Built-in local analyst works with zero API cost, or plugs into Gemini / OpenAI."),
+            ("Zero invented math:", "9 audited Python tools compute every fill rate, driver, and reorder."),
+            ("Full transparency:", "Every answer displays the exact tool calls & numbers behind it."),
         ],
-        font_size=11,
+        font_size=10.8,
+        dot_color=C_EMERALD_MID,
         space_after=4,
     )
-
-    add_footer(s9, 9, total)
+    add_editorial_footer(s10, 10, total)
     set_notes(
-        s9,
+        s10,
         "[TIME: 1:30]\n"
-        "KEY POINTS:\n"
-        "• Many AI projects fail—not because the math is wrong, but because store teams don't trust numbers they can't understand.\n"
-        "• StockWise AI solves that with an interactive AI assistant built directly on top of the forecasting model.\n"
-        "• Managers can ask plain-English questions—'Why did this forecast drop?' or 'What if we put 20 items on promotion?'—and get exact, audited answers with a clear visual breakdown of what drove the number.\n"
-        "• Crucially, the AI never guesses or makes up numbers—every calculation comes from audited tools, with an expandable audit trail.\n"
-        "TRANSITION: Building trust also means being honest about what the system does—and doesn't—do today.",
+        "• Many AI projects fail because store teams don't trust a 'black box.'\n"
+        "• StockWise AI puts an interactive assistant right next to the numbers: managers ask plain-English questions, see a visual chart of what pushed demand up or down in units, and run live 'What-If' simulations before changing promotions.\n"
+        "• Crucially, the AI assistant never guesses math—it calls audited Python tools and shows its work.\n"
+        "TRANSITION: Finally, let's look at our honest current guardrails and where this technology leads next.",
     )
 
     # ==================================================================
-    # SLIDE 10 — TRANSPARENCY, SCOPE & GUARDRAILS (~1:00)
+    # SLIDE 11 — GUARDRAILS & FUTURE IMPLICATIONS (~1:15)
     # ==================================================================
-    s10 = prs.slides.add_slide(blank_layout)
-    add_header(
-        s10,
-        "Responsible Design",
-        "Honest Guardrails: What StockWise AI Covers Today",
-        "Clear boundaries ensure realistic expectations and safe deployment before scaling to automated store systems.",
-    )
-
-    guards = [
-        ("Category-Level Today", "Forecasts cover 14 high-volume grocery categories (such as Beverages, Dairy, and Produce), not individual barcodes/SKUs yet.", C_SLATE),
-        ("Simulated Stock Inputs", "Current stock on hand and delivery lead times are adjustable planning assumptions until connected to live store inventory feeds.", C_AMBER),
-        ("Human-in-the-Loop", "Every order quantity is clearly framed as decision support for store managers to review—not unattended auto-ordering.", C_TEAL),
-        ("No Unverified AI Math", "The AI assistant is strictly prohibited from freehand arithmetic; every KPI, explanation, and scenario is computed deterministically.", C_GREEN),
-    ]
-    for idx, (head, body, col) in enumerate(guards):
-        row = idx // 2
-        col_i = idx % 2
-        x = 0.65 + col_i * 6.18
-        y = 1.82 + row * 2.38
-        add_rect(s10, x, y, 5.85, 2.10, C_WHITE, C_BORDER)
-        add_rect(s10, x, y, 0.12, 2.10, col, radius=False)
-        add_textbox(s10, x + 0.32, y + 0.28, 5.25, 0.42, head, font_size=17, bold=True, color=col)
-        add_textbox(s10, x + 0.32, y + 0.80, 5.25, 1.10, body, font_size=13.5, color=C_INK)
-
-    add_footer(s10, 10, total)
-    set_notes(
-        s10,
-        "[TIME: 1:00]\n"
-        "KEY POINTS:\n"
-        "• Good leaders want to know both the strengths AND the current limits of a new tool.\n"
-        "• Today, StockWise AI operates at the product-category level (14 core grocery aisles), uses simulated stock-on-hand sliders until wired into a live POS/ERP feed, keeps humans in the approval loop, and enforces deterministic math so the AI never hallucinates figures.\n"
-        "• Those exact boundaries define our clear roadmap for what comes next.\n"
-        "TRANSITION: Let's look at the future implications—both for this retail chain and for the broader industry.",
-    )
-
-    # ==================================================================
-    # SLIDE 11 — FUTURE IMPLICATIONS & ROADMAP (~1:30)
-    # ==================================================================
-    s11 = prs.slides.add_slide(blank_layout)
-    add_header(
+    s11 = prs.slides.add_slide(blank)
+    add_editorial_header(
         s11,
+        "10",
         "Future Implications",
-        "From Store Pilot to Smarter, Greener Supply Chains",
-        "StockWise AI lays the foundation for connected retail operations—with ripple effects far beyond one supermarket chain.",
+        "Responsible Today—Built to Scale Across Connected Retail Tomorrow",
+        "Honest boundaries keep today's pilot safe while unlocking major long-term impact for retail operations and sustainability.",
     )
 
-    phases = [
-        (
-            "PHASE 1 · NEAR-TERM",
-            "Connect Live Store Operations",
-            C_TEAL,
-            [
-                ("Live POS & inventory sync:", "Replace manual stock sliders with real-time shelf and warehouse counts."),
-                ("Morning manager briefings:", "Automated daily alerts highlighting top stockout risks and holiday shifts."),
-                ("Pilot A/B rollout:", "Measure real reductions in out-of-stocks and spoilage across 5–10 pilot stores."),
-            ],
-        ),
-        (
-            "PHASE 2 · MID-TERM",
-            "Deeper Retail Intelligence",
-            C_SLATE,
-            [
-                ("Item / SKU-level forecasts:", "Move from 'Dairy' or 'Produce' down to individual high-priority items."),
-                ("Weather & local events:", "Capture heatwaves (cold drinks), storms (pantry stock-ups), and local festivals."),
-                ("Shelf-life optimization:", "Factor expiration windows directly into fresh-food order quantities."),
-            ],
-        ),
-        (
-            "PHASE 3 · LONG-TERM IMPACT",
-            "Industry & Sustainability Scale",
-            C_GREEN,
-            [
-                ("Less community food waste:", "Cutting over-ordering upstream reduces landfill waste and carbon footprint."),
-                ("Supplier coordination:", "Share 16-day rolling demand forecasts with distributors to smooth deliveries."),
-                ("Cross-industry blueprint:", "The same explainable AI + human-in-the-loop pattern transfers to pharmacies, restaurants, and healthcare supplies."),
-            ],
-        ),
+    # Top strip: Honest Today Guardrails
+    add_box(s11, 0.65, 1.64, 12.03, 1.12, C_SAND, C_RULE)
+    add_text(s11, 0.88, 1.74, 11.5, 0.26, "HONEST GUARDRAILS TODAY", font_size=10, bold=True, color=C_CORAL)
+    add_text(
+        s11,
+        0.88,
+        2.02,
+        11.5,
+        0.64,
+        "• Category-level forecasts (14 aisles, not individual barcodes yet)    • Simulated stock-on-hand sliders until linked to live POS/ERP    • Human-approved orders only    • 100% deterministic math",
+        font_size=12,
+        color=C_CHARCOAL,
+    )
+
+    # Bottom 3 Future Horizons
+    horizons = [
+        ("NEAR-TERM · 0–6 MONTHS", "Connect Live Store Operations", C_EMERALD, [
+            ("Live POS & inventory feeds:", "Replace manual stock sliders with automatic nightly shelf counts."),
+            ("Morning risk briefings:", "Automated daily alerts on top stockout and holiday-shift aisles."),
+            ("5–10 Store A/B pilot:", "Verify real dollar savings in lost sales and perishable shrink."),
+        ]),
+        ("MID-TERM · 6–18 MONTHS", "Deeper Retail Intelligence", C_EMERALD_MID, [
+            ("SKU / barcode forecasting:", "Expand from aisle totals down to high-velocity individual items."),
+            ("Weather & local events:", "Capture heatwaves, storms, and neighborhood festivals."),
+            ("Shelf-life optimization:", "Factor product expiration directly into fresh-food order sizes."),
+        ]),
+        ("LONG-TERM · 18+ MONTHS", "Industry & Sustainability Scale", C_CORAL, [
+            ("Community waste reduction:", "Preventing over-ordering upstream cuts landfill food waste & emissions."),
+            ("Supplier synchronization:", "Share 16-day rolling demand forecasts with distributors to smooth trucking."),
+            ("Cross-industry blueprint:", "Transfers directly to pharmacies, restaurants, and hospital supply rooms."),
+        ]),
     ]
-
-    for idx, (tag, head, col, pts) in enumerate(phases):
+    for idx, (tag, head, col, pts) in enumerate(horizons):
         x = 0.65 + idx * 4.10
-        add_rect(s11, x, 1.75, 3.83, 4.95, C_WHITE, C_BORDER)
-        add_rect(s11, x, 1.75, 3.83, 0.55, col, radius=False)
-        add_textbox(s11, x + 0.22, 1.86, 3.40, 0.34, tag, font_size=11, bold=True, color=C_WHITE)
-        add_textbox(s11, x + 0.22, 2.48, 3.40, 0.60, head, font_size=16, bold=True, color=C_NAVY)
-        add_bullets(s11, x + 0.22, 3.16, 3.40, 3.35, pts, font_size=12.5, space_after=10)
+        add_box(s11, x, 2.98, 3.83, 3.82, C_WHITE, C_RULE)
+        add_box(s11, x, 2.98, 3.83, 0.44, col)
+        add_text(s11, x + 0.20, 3.05, 3.45, 0.30, tag, font_size=10, bold=True, color=C_WHITE)
+        add_text(s11, x + 0.20, 3.55, 3.45, 0.46, head, font_size=14.8, bold=True, color=C_CHARCOAL, font_name=FONT_DISPLAY)
+        add_bullets(s11, x + 0.20, 4.10, 3.45, 2.55, pts, font_size=11.8, dot_color=col, space_after=8)
 
-    add_footer(s11, 11, total)
+    add_editorial_footer(s11, 11, total)
     set_notes(
         s11,
-        "[TIME: 1:30]\n"
-        "KEY POINTS:\n"
-        "• Where does StockWise AI go from here? We see three clear horizons.\n"
-        "• Near-term: connect live POS/inventory feeds and run a controlled pilot across 5–10 stores to measure dollar savings and waste reduction.\n"
-        "• Mid-term: expand to individual SKUs, add weather and local event signals, and incorporate shelf-life constraints for fresh perishables.\n"
-        "• Long-term: the implications reach beyond grocery profit—meaningful food-waste reduction across communities, smoother distributor logistics, and a repeatable blueprint for pharmacies, restaurants, and hospital supply rooms where running out or expiring both carry high costs.\n"
-        "TRANSITION: Let's wrap up with the three key takeaways before opening the floor for a live look and Q&A.",
+        "[TIME: 1:15]\n"
+        "• We are transparent about today's scope: category-level forecasts, simulated stock sliders, and human-approved orders.\n"
+        "• Looking ahead, connecting live POS inventory, adding weather and SKU-level shelf-life tracking, and sharing forecasts with suppliers turns a store-level tool into a cleaner, greener supply chain—with a blueprint that applies equally to pharmacies, restaurants, and healthcare supplies.\n"
+        "TRANSITION: Let's wrap up with three takeaways before opening for questions and a live demo.",
     )
 
     # ==================================================================
-    # SLIDE 12 — KEY TAKEAWAYS & Q&A (~1:00)
+    # SLIDE 12 — CLOSING & LIVE DEMO (~0:45)
     # ==================================================================
-    s12 = prs.slides.add_slide(blank_layout)
-    set_slide_bg(s12, C_NAVY)
-    add_rect(s12, 0, 0, 13.333, 0.10, C_TEAL, radius=False)
+    s12 = prs.slides.add_slide(blank)
+    set_bg(s12, C_EMERALD)
+    add_box(s12, 0, 0, 13.333, 0.12, C_CORAL)
 
-    add_textbox(s12, 0.80, 0.70, 11.7, 0.42, "KEY TAKEAWAYS", font_size=11.5, bold=True, color=RGBColor(0x5E, 0xEA, 0xD4))
-    add_textbox(
+    add_text(s12, 0.85, 0.72, 11.6, 0.32, "KEY TAKEAWAYS", font_size=11, bold=True, color=RGBColor(0xF6, 0xB8, 0x9E))
+    add_text(
         s12,
-        0.80,
-        1.12,
-        11.7,
-        0.70,
-        "Smarter Forecasting. Clearer Explanations. Better Grocery Operations.",
+        0.85,
+        1.10,
+        11.6,
+        0.72,
+        "Better Forecasts. Clearer Explanations. Smarter Grocery Stores.",
         font_size=28,
         bold=True,
         color=C_WHITE,
+        font_name=FONT_DISPLAY,
     )
 
-    takeaways = [
-        ("The Problem Solved", "Replaces blind rules of thumb that cause empty shelves on busy days and spoiled food on quiet or holiday days.", C_TEAL),
-        ("The Proven Result", f"Cuts forecast error by {kpis['wape_reduction_pct']:.0f}% across 53 stores and 14 grocery aisles—preventing massive holiday miscalculations.", C_AMBER),
-        ("The Human Advantage", "Pairs an interactive dashboard with a plain-English AI assistant so store teams understand 'why' and test 'what if' before ordering.", C_GREEN),
+    closing_cards = [
+        ("The Problem Solved", "Replaces blind weekly rules that trigger empty shelves on busy days and spoiled perishables on holidays.", C_CORAL),
+        ("The Proven Result", f"{kpis['forecast_accuracy_pct']:.1f}% accuracy, {kpis['fill_rate_pct']:.1f}% direct fill rate, and {(kpis['unmet_demand_saved_units']+kpis['excess_units_saved'])/1e3:,.0f}k fewer mis-ordered units across 53 stores in 16 days.", C_OCHRE),
+        ("The Explainable Edge", "Managers don't trust black boxes—StockWise AI explains every prediction in plain English and tests 'What-If' plans live.", RGBColor(0x74, 0xC6, 0x9D)),
     ]
-    for idx, (head, desc, col) in enumerate(takeaways):
-        x = 0.80 + idx * 4.00
-        add_rect(s12, x, 2.20, 3.72, 2.75, C_SLATE, border_color=RGBColor(0x33, 0x52, 0x75), radius=True)
-        add_rect(s12, x, 2.20, 3.72, 0.10, col, radius=False)
-        add_textbox(s12, x + 0.25, 2.48, 3.22, 0.45, head, font_size=17, bold=True, color=C_WHITE)
-        add_textbox(s12, x + 0.25, 3.05, 3.22, 1.70, desc, font_size=13.5, color=RGBColor(0xCB, 0xD5, 0xE1))
+    for idx, (head, desc, col) in enumerate(closing_cards):
+        x = 0.85 + idx * 3.96
+        add_box(s12, x, 2.22, 3.70, 2.70, RGBColor(0x23, 0x53, 0x3E), border_color=RGBColor(0x3B, 0x7A, 0x5D))
+        add_box(s12, x, 2.22, 3.70, 0.09, col)
+        add_text(s12, x + 0.24, 2.48, 3.22, 0.42, head, font_size=16.5, bold=True, color=C_WHITE, font_name=FONT_DISPLAY)
+        add_text(s12, x + 0.24, 3.04, 3.22, 1.72, desc, font_size=13, color=RGBColor(0xD8, 0xF3, 0xDC))
 
-    # Live Demo & Q&A Callout
-    add_rect(s12, 0.80, 5.38, 11.73, 1.25, RGBColor(0x11, 0x3D, 0x42), border_color=C_TEAL, radius=True)
-    add_textbox(s12, 1.15, 5.55, 7.8, 0.42, "Thank You  —  Questions & Live Dashboard Demo", font_size=20, bold=True, color=C_WHITE)
-    add_textbox(
+    add_box(s12, 0.85, 5.34, 11.63, 1.25, C_CREAM)
+    add_box(s12, 0.85, 5.34, 0.14, 1.25, C_CORAL)
+    add_text(s12, 1.22, 5.52, 10.9, 0.42, "Thank You  —  Questions & Live Dashboard Demo", font_size=20, bold=True, color=C_CHARCOAL, font_name=FONT_DISPLAY)
+    add_text(
         s12,
-        1.15,
-        6.02,
-        11.0,
+        1.22,
+        5.98,
+        10.9,
         0.42,
-        "Ask us to inspect any store, explore a holiday prediction, or run a live \"What-If\" promotion test right now!",
-        font_size=13,
-        color=RGBColor(0x99, 0xF6, 0xE4),
+        "GitHub: github.com/TajwarFahmid/StockWise-AI   ·   Ask us to inspect any store, holiday, or live 'What-If' promotion right now!",
+        font_size=12.5,
+        color=C_EMERALD_MID,
+        bold=True,
     )
 
-    add_footer(s12, 12, total, dark=True)
+    add_editorial_footer(s12, 12, total, dark=True)
     set_notes(
         s12,
-        "[TIME: 1:00 + Q&A / Live Demo]\n"
-        "CLOSING:\n"
-        "• To leave you with three ideas:\n"
-        "  1. Grocery ordering is a high-stakes daily balancing act between empty shelves and spoiled food.\n"
-        "  2. StockWise AI cuts forecast error by over 30% compared to traditional store rules—especially when holidays and promotions hit.\n"
-        "  3. Most importantly, it doesn't ask managers to trust a black box: it shows its work in plain English and lets teams test 'what-if' scenarios before placing an order.\n"
-        "• Thank you! I'd love to answer your questions—or pull up our live interactive dashboard and test any store or scenario together.",
+        "[TIME: 0:45 + Q&A / Live Demo]\n"
+        "• Three takeaways to remember: the tightrope between stockouts and waste, 87.8% accuracy / 94.8% direct fill rate saving 680,000+ mis-ordered units in 16 days, and an explainable AI assistant that earns real manager trust.\n"
+        "• Thank you! I'd love to take questions or switch over to our live Streamlit dashboard to test any store or promotion scenario together.",
     )
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     prs.save(str(PPTX_PATH))
-    print(f"Saved presentation: {PPTX_PATH} ({len(prs.slides)} slides, {PPTX_PATH.stat().st_size:,} bytes)")
+    print(f"Saved redesigned presentation: {PPTX_PATH} ({len(prs.slides)} slides, {PPTX_PATH.stat().st_size:,} bytes)")
     return PPTX_PATH
 
 
