@@ -2,42 +2,53 @@
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/Dashboard-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![LightGBM](https://img.shields.io/badge/Model-LightGBM%20Time--Series-0B7A75)](https://lightgbm.readthedocs.io/)
-[![Explainability](https://img.shields.io/badge/Explainability-Exact%20TreeSHAP-15803D)](#3-explain-predictions--live-what-if-simulator)
+[![LightGBM](https://img.shields.io/badge/Model-LightGBM%20Time--Series-1B4332)](https://lightgbm.readthedocs.io/)
+[![Explainability](https://img.shields.io/badge/Explainability-Exact%20TreeSHAP-2D6A4F)](#how-the-ai-agent-works)
 
-**StockWise AI** is an end-to-end grocery demand forecasting, inventory replenishment, and explainable AI decision-support system built on real Favorita supermarket sales data (**53 stores × 14 core grocery families**, `589,596` daily records from June 2015 through August 2017).
+**StockWise AI** is an end-to-end grocery demand forecasting, inventory replenishment, and explainable AI decision-support system built on real Favorita supermarket sales data (**53 stores × 14 core grocery categories**, `589,596` daily records from June 2015 through August 2017).
 
-Instead of stopping at a black-box forecast, StockWise AI combines a **22-feature Time-Series LightGBM model** (**30.9% fewer forecast errors** than a traditional 3-week weekday baseline), an interactive **4-tab Streamlit dashboard**, exact **LightGBM TreeSHAP** per-prediction explanations, a **live counterfactual What-If simulator**, and a **tool-augmented AI Agent** that explains every prediction in plain English—strictly enforcing *"the LLM never does the math."*
+Instead of stopping at technical metrics like RMSLE and WAPE, StockWise AI evaluates every model on **easy-to-explain operational and business metrics**—including **Forecast Accuracy**, **Direct Fill Rate**, **Average Daily Unit Miss (MAE)**, **Shortage vs. Surplus Units Prevented**, **Within ±15% Hit Rate**, and **Head-to-Head Win Rate**—and pairs the model with an interactive **4-tab Streamlit dashboard**, exact **TreeSHAP** explanations, a **live What-If simulator**, and a **tool-augmented AI Agent**.
 
 ---
 
-## Executive Presentation
+## Executive PowerPoint Presentation
 
-A non-technical, **12-slide executive PowerPoint** (15-minute pacing with presenter speaker notes and custom visuals) is included in this repository:
+A redesigned, non-technical **12-slide executive PowerPoint** (Warm Editorial template, 15-minute pacing with per-slide speaker notes and custom charts) is included in this repository:
 
 - **Slides:** [`presentation/StockWise_AI_Executive_Presentation.pptx`](presentation/StockWise_AI_Executive_Presentation.pptx)
 - **Reproducible Generator Script:** [`presentation/build_deck.py`](presentation/build_deck.py)
 
 ---
 
-## Key Results
+## Model Results — Easy-to-Explain Business & Accuracy Metrics
 
-Evaluated on an unseen **16-day holdout window** (`2017-07-31` to `2017-08-15`, `11,872` store-family-days) across all 53 stores (Store 52 excluded due to short 118-day history) and 14 core daily grocery families:
+Evaluated on an unseen **16-day holdout window** (`2017-07-31` to `2017-08-15`, `11,872` store-aisle-days across all 53 stores and 14 everyday grocery categories):
 
-| Model | RMSLE ↓ | WAPE ↓ | Bias | vs. Simple 3-Week Baseline (WAPE) |
-|---|---:|---:|---:|---:|
-| **LightGBM Time-Series (22 features — Final)** | **0.2549** | **12.21%** | **+1.91%** | **−30.9% error reduction** |
-| LightGBM v1 (no sales history, 14 features) | 0.3018 | 14.32% | −2.05% | −19.0% |
-| Weekday average (last 3 same weekdays — Baseline) | 0.3205 | 17.68% | +1.50% | — |
-| 28-day rolling average (flat) | 0.3410 | 20.54% | +2.71% | +16.2% |
-| Seasonal naive (same weekday, 3 weeks ago) | 0.3717 | 19.09% | −1.91% | +8.0% |
-| OLS Linear Regression | 0.4780 | 29.44% | −3.95% | +66.5% |
+| Model | Forecast Accuracy ↑ | Direct Fill Rate ↑ | Avg Daily Miss (MAE) ↓ | Big-Miss (RMSE) ↓ | Typical % Miss (MdAPE) ↓ | Within ±15% Hit Rate ↑ | MASE ↓ | R² ↑ | Bias | WAPE ↓ | RMSLE ↓ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **StockWise AI (Time-Series LightGBM)** | **87.8%** | **94.8%** | **127.9 u** | **315.6 u** | **11.6%** | **60.5%** | **0.640** | **0.967** | **+1.91%** | **12.21%** | **0.2549** |
+| Basic AI (LightGBM v1, no sales history) | 85.7% | 91.8% | 150.0 u | 365.1 u | 14.0% | 52.8% | 0.750 | 0.956 | −2.05% | 14.32% | 0.3018 |
+| Simple 3-Week Rule (same-weekday avg) | 82.3% | 91.9% | 185.2 u | 462.9 u | 15.6% | 48.5% | 0.926 | 0.929 | +1.51% | 17.68% | 0.3205 |
+| Seasonal Naive (same weekday, 3 wks ago) | 80.9% | 89.5% | 199.9 u | 513.4 u | 17.0% | 45.3% | 1.000 | 0.913 | −1.91% | 19.09% | 0.3717 |
+| Flat 28-Day Rolling Average | 79.5% | 91.1% | 215.1 u | 490.6 u | 18.9% | 41.6% | 1.076 | 0.921 | +2.71% | 20.54% | 0.3410 |
+| OLS Linear Regression | 70.6% | 83.3% | 308.3 u | 707.0 u | 28.0% | 28.4% | 1.542 | 0.835 | −3.95% | 29.44% | 0.4780 |
 
-![Benchmark and 16-Day Backtest](presentation/assets/chart_benchmark_and_trend.png)
+### What These Metrics Mean in Plain English
+
+- **Forecast Accuracy (`87.8%` vs. `82.3%` simple rule):** Volume-weighted share of total unit demand predicted accurately (`100% − WAPE`), cutting total error by **30.9%**.
+- **Direct Fill Rate (`94.8%` vs. `91.9%`):** Share of customer unit demand met directly by the point forecast *before* adding a single unit of safety stock (`+2.9 pp`).
+- **Avg Daily Miss / MAE (`127.9` vs. `185.2` units):** Average units missed per store-aisle-day (**31% smaller daily miss**).
+- **Big-Miss Error / RMSE (`315.6` vs. `462.9` units):** Heavily penalizes large spike misses on holidays and weekends (**32% reduction**).
+- **Typical % Miss / MdAPE (`11.6%`) & Within ±15% Hit Rate (`60.5%` vs. `48.5%`):** On a typical store-aisle-day, StockWise AI is within 11.6% of actual sales, landing within ±15% on **60.5%** of all aisle-days.
+- **Shortage & Surplus Units Prevented:** Over 16 days across 53 stores, StockWise AI prevented **~366,000 shortage (stockout-risk) units (−36.4%)** and **~315,000 surplus (overstock/waste) units (−26.4%)** compared to the simple 3-week rule—over **681,000 fewer mis-ordered units** total.
+- **Head-to-Head Win Rate (`61.0%+`), MASE (`0.640`), and $R^2$ (`0.967`):** Beats the simple 3-week rule on over 6 out of 10 store-aisle-days, beats seasonal naive by 36% (`MASE < 1.0`), and explains **96.7%** of daily sales variation.
+
+![Accuracy, Fill Rate, Reliability & MAE](presentation/assets/chart_benchmark_and_trend.png)
+![Inventory Risk Units Prevented & Accuracy by Day Type](presentation/assets/chart_inventory_impact.png)
 
 ### Real-World Case Study: Holiday Awareness (Store 1 · Beverages · Aug 11, 2017)
 
-On Friday, August 11, 2017 (Ecuador's *Primer Grito de Independencia* national holiday), downtown Quito Store 1 experienced a sharp holiday drop (`1,006` actual units). A traditional 3-week Friday rule blindly predicted `2,654` units; **StockWise AI** recognized both the national holiday and Store 1's location-specific holiday behavior, forecasting **`1,246` units**—preventing **~1,408 units of over-ordering error** in a single aisle on a single day.
+On Friday, August 11, 2017 (Ecuador's *Primer Grito de Independencia* national holiday), downtown Quito Store 1 experienced a sharp holiday drop (`1,006` actual units). A simple 3-week Friday rule blindly predicted `2,654` units; **StockWise AI** recognized both the national holiday and Store 1's location pattern, forecasting **`1,246` units**—preventing **~1,408 surplus units** in a single aisle on a single day.
 
 <p align="center">
   <img src="presentation/assets/chart_holiday_case_study.png" alt="Holiday Case Study" width="49%" />
@@ -46,81 +57,42 @@ On Friday, August 11, 2017 (Ecuador's *Primer Grito de Independencia* national h
 
 ---
 
-## Application Architecture & Features
+## How the AI Agent Works
 
-### 1. Forecast Dashboard (`📈 Forecast`)
-- **Interactive Controls:** Filter by any of the 53 stores (with city & store type metadata) and 14 grocery families; tune restock assumptions (**Days to cover** 1–16, **Service level** 80% / 90% / 95% / 99%, **Stock on hand** 0–7 days).
-- **Executive KPI Strip:** Forecast units, Actual units, Error (WAPE vs. simple baseline), Bias, and % Error Reduction vs. simple baseline.
-- **Interactive Plotly Visuals:** Daily Actual vs. Forecast vs. Simple Baseline trend, Error by Family (WAPE bars with amber baseline ticks), and Weekday Pattern comparison.
-- **Recommended Order Quantities:** Transparent restock calculator (`order = max(0, round(demand + z × daily_error_SD × √days − stock_on_hand))`) with `Low stock` / `OK` status pills and 1-click CSV export.
-- **Benchmark & Global Drivers Expander:** Full 6-model benchmark table alongside global mean `|TreeSHAP|` feature importances.
+StockWise AI's assistant is built on a strict **tool-calling architecture** governed by one non-negotiable rule: **the LLM never invents or guesses numbers.**
 
-### 2. Exploratory Data Analysis (`🔍 Explore data`)
-Training-period insights (`2015-06-01` to `2017-07-30`): daily volume + 28-day rolling average, weekday index (+30% weekend lift), monthly seasonality (+34% December peak), promotion buckets, holidays vs. paydays, sales by product family, and store-type benchmarks.
+1. **Question + Dashboard Scope:** Every user prompt automatically receives the active dashboard filters (`store_nbr`, `family`, `days_to_cover`, `service_level`, `stock_on_hand_days`).
+2. **Deterministic Tool Execution (9 Audited Python Tools):** The agent selects and executes one or more deterministic Python tools directly against the trained LightGBM model, exact TreeSHAP table, and metrics engine:
+   - `get_performance_kpis` — Accuracy, Fill Rate, MAE, RMSE, MdAPE, Shortage/Surplus units, Hit Rate, Win Rate, MASE, $R^2$, Bias
+   - `get_family_breakdown` — Full operational scorecard across all 14 grocery families
+   - `get_day_type_performance` — Normal Weekdays vs. Weekends vs. Holidays/Events vs. Ecuador Paydays
+   - `get_store_ranking` — Rank all 53 stores by accuracy, fill rate, MAE, hit rate, volume, or improvement
+   - `find_notable_predictions` — Surface largest misses, biggest wins vs. simple rule, stockout risks, or overstock risks
+   - `explain_prediction` — Exact LightGBM TreeSHAP (`pred_contrib=True`) breakdown + holiday name + 4-model comparison
+   - `simulate_what_if` — Runs live counterfactual inference on the trained LightGBM model (promotions, holiday/payday flags, recent sales lags)
+   - `compute_restock_plan` — Exact manager order table (`order = max(0, round(demand + safety − stock_on_hand))`)
+   - `get_model_overview` — 6-model multi-metric benchmark, segment scorecards, global TreeSHAP importances, and metric glossary
+3. **Plain-English Explanation + Audit Trail:** The agent translates tool results into clear business language, renders an inline **TreeSHAP driver chart** whenever explaining a specific day, and attaches an expandable **Tool-Call Audit Trail** showing the exact JSON inputs and outputs.
+4. **Three Seamless Backends (Sidebar Switcher):**
+   - **Built-in Deterministic Analyst (Default — Zero API Key):** Works immediately out of the box with zero external API cost.
+   - **Google Gemini (`google-genai`):** Native function calling (`gemini-2.5-flash`, `gemini-2.5-pro`).
+   - **OpenAI (`openai`):** Native tool calling (`gpt-4o-mini`, `gpt-4o`).
 
-![Training Period Demand Drivers](presentation/assets/chart_eda_drivers.png)
-
-### 3. Explain Predictions & Live What-If Simulator (`🧠 Explain predictions & What-If`)
-- **Exact TreeSHAP (`pred_contrib=True`):** Breaks down any of the `11,872` validation predictions into base expectation + exact per-feature contributions (multiplicative `% lift`, approximate unit impact, and exact `log1p` SHAP), feature-group rollups, holiday event descriptions, and a 4-model side-by-side comparison.
-- **Live What-If Counterfactual Simulator:** Modify `onpromotion`, `any_holiday`, `is_payday`, `sales_lag_16`, or `sales_roll_mean_7` and re-run the real trained LightGBM model live to inspect the exact forecast shift and TreeSHAP deltas.
-
-### 4. Interactive AI Agent (`🤖 AI Agent`)
-Designed around one strict rule: **the LLM never invents or estimates numbers.** Every quantitative response is backed by 8 deterministic Python tools with an expandable **Tool-Call Audit Trail** and inline TreeSHAP charts:
-
-| Tool | Purpose |
-|---|---|
-| `explain_prediction` | Exact TreeSHAP attribution + holiday/store context + 4-model comparison for any store-family-date |
-| `simulate_what_if` | Live counterfactual inference with the trained LightGBM model |
-| `compute_restock_plan` | Exact order recommendations matching the dashboard restock controls |
-| `get_performance_kpis` | Exact forecast units, actuals, WAPE, baseline WAPE, bias, and RMSLE |
-| `get_family_breakdown` | Accuracy & baseline comparison across all 14 grocery families |
-| `get_store_ranking` | Rank all 53 stores by WAPE, bias, volume, RMSLE, or baseline improvement |
-| `find_notable_predictions` | Surface largest errors, biggest wins vs. baseline, stockout risks, or waste risks |
-| `get_model_overview` | Architecture summary, 6-model benchmarks, global TreeSHAP importances, and EDA highlights |
-
-Supports three engines selectable from the sidebar:
-- **Built-in Deterministic Analyst (Zero API Key):** Works immediately out of the box with zero external API cost.
-- **Google Gemini (`google-genai`):** Native function calling (`gemini-2.5-flash`, `gemini-2.5-pro`).
-- **OpenAI (`openai`):** Native tool calling (`gpt-4o-mini`, `gpt-4o`).
+### Example Questions to Ask the AI Agent
+- *"Show our fill rate, shortage units, excess units, and hit rate vs. simple rule"*
+- *"Why did Store 1 BEVERAGES drop on 2017-08-11?"*
+- *"How does accuracy compare on holidays vs. normal weekdays?"*
+- *"What if Store 1 BEVERAGES on 2017-08-11 was not a holiday and had 20 items on promotion?"*
+- *"Compare Store 1 vs. Store 3 across fill rate, MAE, and accuracy"*
+- *"How much should we order for 10 days at 95% service level?"*
 
 ---
 
-## Project Structure
+## How to Get & Run Our Dashboard
 
-```text
-stockwise-ai/
-├── app.py                                 # 4-tab Streamlit dashboard & AI Agent UI
-├── src/
-│   ├── config.py                          # Feature schema, labels, paths & service levels
-│   ├── train_model.py                     # Reproduces InventoryPrediction.ipynb + exports TreeSHAP
-│   ├── analytics.py                       # Deterministic KPIs, restock math, TreeSHAP & what-if engine
-│   ├── agent.py                           # Tool-augmented AI Agent (Local, Gemini, OpenAI)
-│   └── charts.py                          # Plotly visualizations matching the dashboard palette
-├── artifacts/
-│   ├── ts_model.joblib                    # Pre-trained Time-Series LightGBM model (ready for What-If)
-│   ├── val_features_and_shap.parquet      # 11,872 validation rows + exact 22-feature TreeSHAP values
-│   └── model_metadata.json                # 6-model benchmarks + split & mean |SHAP| importances
-├── data/
-│   ├── forecasts.csv                      # 16-day validation forecasts vs. actuals & baseline
-│   └── eda.json                           # Pre-computed training-period EDA aggregations
-├── presentation/
-│   ├── StockWise_AI_Executive_Presentation.pptx  # 12-slide non-technical executive deck (15 min)
-│   ├── build_deck.py                      # Reproducible PowerPoint + chart generator
-│   └── assets/                            # High-DPI executive charts
-├── notebooks/
-│   └── InventoryPrediction.ipynb          # Original modeling & evaluation notebook
-├── tests/
-│   └── test_analytics_and_agent.py        # Unit tests (KPIs, restock math, TreeSHAP, What-If, Agent)
-├── .streamlit/config.toml                 # Custom dashboard theme
-├── .env.example                           # Optional GEMINI_API_KEY / OPENAI_API_KEY template
-└── requirements.txt                       # Python dependencies
-```
+Pre-trained model artifacts (`artifacts/ts_model.joblib`, `artifacts/val_features_and_shap.parquet`, `artifacts/model_metadata.json`) and processed datasets (`data/forecasts.csv`, `data/eda.json`) are committed directly in this repository—so you can launch the full dashboard, TreeSHAP inspector, live What-If simulator, and AI Agent immediately without downloading the 116 MB raw Kaggle `train.csv`.
 
----
-
-## Quick Start
-
-Pre-trained model artifacts (`artifacts/ts_model.joblib`, `artifacts/val_features_and_shap.parquet`) and processed data (`data/forecasts.csv`, `data/eda.json`) are already included in this repository—so you can launch the full app immediately without downloading the raw Kaggle dataset.
+### Option A — Run Locally (3 Minutes)
 
 ```bash
 # 1. Clone the repository
@@ -137,38 +109,68 @@ python -m venv .venv
 # 3. Install dependencies
 pip install -r requirements.txt
 
-# 4. (Optional) Configure Gemini or OpenAI API keys in .env
+# 4. (Optional) Add GEMINI_API_KEY or OPENAI_API_KEY in .env for LLM chat
 cp .env.example .env
 
 # 5. Launch the Streamlit dashboard
 streamlit run app.py
 ```
 
-### Run Automated Tests
+Your browser will open at `http://localhost:8501` with all 4 interactive tabs:
+1. **📈 Forecast & Metrics** — Executive KPI strips, Actual vs. Forecast chart, Family metric switcher, Inventory Risk prevented, Day-Type resilience, Recommended Order Quantities (+ CSV download), and 6-Model Benchmark + Metric Glossary.
+2. **🔍 Explore data** — All 7 training-period exploratory visuals.
+3. **🧠 Explain predictions & What-If** — Exact TreeSHAP feature breakdown + live LightGBM counterfactual simulator.
+4. **🤖 AI Agent** — Conversational assistant with starter prompts, inline SHAP visuals, and tool-call audit trail.
+
+### Option B — Deploy Free on Streamlit Community Cloud (Shareable Link)
+1. Go to [share.streamlit.io](https://share.streamlit.io/) and sign in with GitHub.
+2. Click **Create app** → select repository **`TajwarFahmid/StockWise-AI`**, branch **`main`**, main file **`app.py`**.
+3. *(Optional)* Under **Advanced settings → Secrets**, add `GEMINI_API_KEY = "..."` or `OPENAI_API_KEY = "..."`.
+4. Click **Deploy** — live in ~2 minutes with a public shareable URL.
+
+### Tests, Retraining & Deck Regeneration
 
 ```bash
+# Run unit tests (metrics, restock math, TreeSHAP reconciliation, What-If, AI Agent)
 pytest -v
-```
 
-### Retrain From Raw Kaggle Data (Optional)
-
-If you want to retrain the models and regenerate all TreeSHAP artifacts from scratch, place the Kaggle [Store Sales — Time Series Forecasting](https://www.kaggle.com/competitions/store-sales-time-series-forecasting) CSVs (`train.csv`, `stores.csv`, `holidays_events.csv`, `oil.csv`) into `data/raw/` and run:
-
-```bash
+# Optional: Retrain all 6 models & rebuild TreeSHAP artifacts from raw Kaggle CSVs in data/raw/
 python -m src.train_model
-```
 
-### Rebuild the Executive PowerPoint (Optional)
-
-```bash
+# Optional: Regenerate the 12-slide executive PowerPoint deck
 python -m presentation.build_deck
 ```
 
 ---
 
-## Limitations & Responsible Use
+## Project Structure
 
-- **Category-level forecasts:** Predictions represent daily unit volume across 14 core grocery product families rather than individual SKUs.
-- **Simulated inventory assumptions:** Stock on hand and delivery horizons are interactive planning assumptions until integrated with live POS/ERP inventory feeds.
-- **Optimistic in-window safety stock:** Safety stock uses forecast error standard deviation from the 16-day validation window and should be calibrated on rolling out-of-sample residuals in production.
-- **Decision support, not unattended autopilot:** Recommended order quantities are designed for store managers to inspect, challenge via the AI Agent, and approve.
+```text
+StockWise-AI/
+├── app.py                                 # 4-tab Streamlit dashboard & AI Agent UI
+├── src/
+│   ├── metrics.py                         # Comprehensive retail accuracy & inventory-risk metrics + glossary
+│   ├── train_model.py                     # Reproduces InventoryPrediction.ipynb + multi-metric evaluation & TreeSHAP
+│   ├── analytics.py                       # Deterministic KPIs, day-type/family scorecards, TreeSHAP & What-If engine
+│   ├── agent.py                           # Tool-augmented AI Agent (9 deterministic tools; Local, Gemini, OpenAI)
+│   ├── charts.py                          # Interactive Plotly charts
+│   └── config.py                          # Feature schema, plain-English labels, paths & service levels
+├── artifacts/
+│   ├── ts_model.joblib                    # Pre-trained Time-Series LightGBM model
+│   ├── val_features_and_shap.parquet      # 11,872 validation rows + exact 22-feature TreeSHAP attributions
+│   └── model_metadata.json                # 6-model benchmarks, segment scorecards & global importances
+├── data/
+│   ├── forecasts.csv                      # 16-day validation forecasts vs. actuals & baseline
+│   └── eda.json                           # Pre-computed training-period EDA aggregations
+├── presentation/
+│   ├── StockWise_AI_Executive_Presentation.pptx  # Redesigned 12-slide Warm Editorial PowerPoint (15 min)
+│   ├── build_deck.py                      # Reproducible PowerPoint + high-DPI chart generator
+│   └── assets/                            # High-DPI executive charts
+├── notebooks/
+│   └── InventoryPrediction.ipynb          # Original modeling & evaluation notebook
+├── tests/
+│   └── test_analytics_and_agent.py        # Automated test suite
+├── .streamlit/config.toml                 # Custom dashboard theme
+├── .env.example                           # Optional API key template
+└── requirements.txt                       # Python dependencies
+```
