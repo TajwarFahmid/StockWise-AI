@@ -13,7 +13,7 @@ Instead of stopping at technical metrics like RMSLE and WAPE, StockWise AI evalu
 
 ## Executive PowerPoint Presentation
 
-A redesigned, non-technical **12-slide executive PowerPoint** (Warm Editorial template, 15-minute pacing with per-slide speaker notes and custom charts) is included in this repository:
+A **12-slide executive PowerPoint** (Warm Editorial template, 15-minute pacing with per-slide speaker notes and custom charts) is included in this repository:
 
 - **Slides:** [`presentation/StockWise_AI_Executive_Presentation.pptx`](presentation/StockWise_AI_Executive_Presentation.pptx)
 - **Reproducible Generator Script:** [`presentation/build_deck.py`](presentation/build_deck.py)
