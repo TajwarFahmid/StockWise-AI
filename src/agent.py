@@ -13,6 +13,7 @@ from typing import Any
 
 from src.analytics import StockwiseDataStore
 from src.config import GROCERY_FAMILIES, SERVICE_LEVELS
+from src.metrics import METRIC_GLOSSARY
 
 
 @dataclass
@@ -29,20 +30,24 @@ class AgentResponse:
     provider: str = "local"
     model_used: str = "deterministic-analyst"
     suggested_followups: list[str] = field(default_factory=list)
-    explain_focus: dict[str, Any] | None = None  # optional (store_nbr, family, date) for inline chart
+    explain_focus: dict[str, Any] | None = None
 
 
-SYSTEM_INSTRUCTION = """You are StockWise AI, an interactive demand-forecasting and inventory decision-support analyst built directly on the Time-Series LightGBM model from InventoryPrediction.ipynb.
+SYSTEM_INSTRUCTION = """You are StockWise AI, an interactive grocery demand-forecasting and inventory decision-support analyst built directly on the Time-Series LightGBM model from InventoryPrediction.ipynb.
 
 Core rules:
-1. NEVER invent, estimate, or mentally compute forecast numbers, WAPE, bias, TreeSHAP contributions, or reorder quantities. ALWAYS call one or more provided tools first.
-2. Explain predictions in clear, plain English that a grocery operations manager or stakeholder can act on immediately. Connect model features (recent sales lags, rolling averages, promotions, Ecuador paydays on the 15th/month-end, national/regional/local holidays, store/family baselines) to business intuition.
-3. When explaining a specific prediction, ALWAYS call `explain_prediction` to get exact LightGBM TreeSHAP attributions and explain both:
-   - What drove the forecast up or down (top positive & negative features and their % lift / unit impact), and
-   - Why the model differed from the simple 3-week weekday baseline (if relevant).
-4. When a user asks a counterfactual ("what if we increase promotions to 20?", "what if it wasn't a holiday?"), ALWAYS call `simulate_what_if` so the real trained LightGBM model produces the scenario forecast.
-5. Respect the user's current dashboard context (active store filter, product family filter, restock assumptions) when the user doesn't specify another store/family explicitly.
-6. Be concise, structured (bullet points or compact tables when helpful), and transparent about limitations (e.g., 16-day backtest window 2017-07-31 to 2017-08-15, safety stock uses in-window error SD, EDA patterns are associations).
+1. NEVER invent, estimate, or mentally compute forecast numbers, accuracy metrics, TreeSHAP contributions, or reorder quantities. ALWAYS call one or more provided tools first.
+2. Lead with EASY-TO-EXPLAIN retail & operational metrics—not just RMSLE and WAPE:
+   - Forecast Accuracy (1 - WAPE)
+   - Direct Fill Rate (% of customer demand met before safety stock)
+   - Average Daily Miss (MAE in units/aisle-day) and Big-Miss Error (RMSE)
+   - Typical % Miss (MdAPE) and Within +-15% Hit Rate
+   - Shortage / Unmet Demand Units (stockout exposure) vs. Excess / Overstock Units (waste exposure)
+   - Head-to-Head Win Rate vs. Simple 3-Week Rule, MASE, and R^2
+3. When explaining a specific prediction, ALWAYS call `explain_prediction` to get exact LightGBM TreeSHAP attributions and translate feature contributions into plain English (recent sales trend, store/aisle baseline, holidays, paydays, promotions).
+4. When a user asks a counterfactual ("what if we promote 20 items?", "what if it wasn't a holiday?"), ALWAYS call `simulate_what_if` so the real trained LightGBM model computes the scenario forecast.
+5. Respect the user's current dashboard context (active store filter, product family filter, restock assumptions) unless the user specifies another scope.
+6. Be concise, structured, and honest about scope (16-day validation window 2017-07-31 to 2017-08-15, category-level forecasts, simulated stock-on-hand assumptions).
 """
 
 
@@ -67,16 +72,64 @@ class StockwiseAgent:
 
     def _tool_get_family_breakdown(self, store_nbr: int | None = None) -> dict[str, Any]:
         df = self.store.family_error_breakdown(store_nbr=store_nbr)
+        cols = [
+            "family",
+            "forecast_accuracy_pct",
+            "wape_pct",
+            "baseline_wape_pct",
+            "wape_reduction_pct",
+            "mae_units",
+            "rmse_units",
+            "mdape_pct",
+            "fill_rate_pct",
+            "within_15_pct_rate",
+            "unmet_demand_units",
+            "excess_units",
+            "win_rate_vs_baseline_pct",
+            "bias_pct",
+            "actual_units",
+            "forecast_units",
+        ]
+        avail = [c for c in cols if c in df.columns]
         return {
             "store_scope": self.store.store_label(store_nbr) if store_nbr is not None else "All 53 stores",
-            "families": df.to_dict(orient="records"),
+            "families": df[avail].to_dict(orient="records"),
+        }
+
+    def _tool_get_day_type_performance(
+        self,
+        store_nbr: int | None = None,
+        family: str | None = None,
+    ) -> dict[str, Any]:
+        df = self.store.day_type_breakdown(store_nbr=store_nbr, family=family)
+        cols = [
+            "segment",
+            "n_rows",
+            "forecast_accuracy_pct",
+            "wape_pct",
+            "baseline_wape_pct",
+            "wape_reduction_pct",
+            "mae_units",
+            "rmse_units",
+            "fill_rate_pct",
+            "within_15_pct_rate",
+            "unmet_demand_units",
+            "excess_units",
+            "win_rate_vs_baseline_pct",
+            "bias_pct",
+        ]
+        avail = [c for c in cols if c in df.columns]
+        return {
+            "store_scope": self.store.store_label(store_nbr) if store_nbr is not None else "All 53 stores",
+            "family_scope": family or "All 14 families",
+            "segments": df[avail].to_dict(orient="records") if len(df) else [],
         }
 
     def _tool_get_store_ranking(
         self,
         family: str | None = None,
-        metric: str = "wape",
-        ascending: bool = True,
+        metric: str = "accuracy",
+        ascending: bool = False,
         top_n: int = 8,
     ) -> dict[str, Any]:
         return {
@@ -171,6 +224,7 @@ class StockwiseAgent:
             "get_model_overview": self._tool_get_model_overview,
             "get_performance_kpis": self._tool_get_performance_kpis,
             "get_family_breakdown": self._tool_get_family_breakdown,
+            "get_day_type_performance": self._tool_get_day_type_performance,
             "get_store_ranking": self._tool_get_store_ranking,
             "find_notable_predictions": self._tool_find_notable_predictions,
             "explain_prediction": self._tool_explain_prediction,
@@ -187,7 +241,7 @@ class StockwiseAgent:
             return {"error": f"Tool {name} failed: {exc}"}
 
     # ------------------------------------------------------------------
-    # Tool JSON Schemas (shared by OpenAI & documentation)
+    # Tool JSON Schemas (OpenAI & documentation)
     # ------------------------------------------------------------------
     @staticmethod
     def openai_tool_schemas() -> list[dict[str, Any]]:
@@ -196,7 +250,7 @@ class StockwiseAgent:
                 "type": "function",
                 "function": {
                     "name": "get_model_overview",
-                    "description": "Get the Time-Series LightGBM model overview, 6-model benchmark comparison (RMSLE/WAPE/Bias), global feature importances (mean |SHAP| and split counts), and training-period EDA highlights.",
+                    "description": "Get the Time-Series LightGBM model overview, 6-model multi-metric benchmark (Forecast Accuracy, MAE, RMSE, MdAPE, Fill Rate, Within +-15% Hit Rate, MASE, R^2, WAPE, RMSLE, Bias), segment scorecards, global TreeSHAP importances, and metric glossary.",
                     "parameters": {"type": "object", "properties": {}, "required": []},
                 },
             },
@@ -204,7 +258,7 @@ class StockwiseAgent:
                 "type": "function",
                 "function": {
                     "name": "get_performance_kpis",
-                    "description": "Compute exact forecast units, actual units, WAPE, baseline WAPE, error reduction %, bias, and RMSLE for a store, family, or overall.",
+                    "description": "Compute complete easy-to-explain accuracy and inventory-risk metrics (Forecast Accuracy, Fill Rate, MAE, RMSE, MdAPE, sMAPE, Unmet Demand Units, Excess Units, Within +-15% Hit Rate, Win Rate vs Baseline, MASE, R^2, Bias, WAPE, RMSLE) for any store/family.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -218,7 +272,7 @@ class StockwiseAgent:
                 "type": "function",
                 "function": {
                     "name": "get_family_breakdown",
-                    "description": "Compare accuracy (WAPE, baseline WAPE, improvement %, bias, RMSLE) across all 14 grocery families for one store or all stores.",
+                    "description": "Compare Forecast Accuracy, MAE, Fill Rate, Within +-15% Hit Rate, Unmet Demand Units, Excess Units, WAPE, and Bias across all 14 grocery families.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -230,15 +284,36 @@ class StockwiseAgent:
             {
                 "type": "function",
                 "function": {
-                    "name": "get_store_ranking",
-                    "description": "Rank the 53 Favorita stores by WAPE, bias, volume, RMSLE, or error reduction vs simple baseline.",
+                    "name": "get_day_type_performance",
+                    "description": "Compare model accuracy, fill rate, MAE, and baseline improvement on Normal Weekdays vs. Weekends vs. Holidays/Events vs. Paydays.",
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            "family": {"type": "string", "description": "Optional product family filter."},
-                            "metric": {"type": "string", "enum": ["wape", "bias", "volume", "improvement", "rmsle"]},
-                            "ascending": {"type": "boolean", "description": "True for lowest first (e.g. lowest/best WAPE), False for highest first."},
-                            "top_n": {"type": "integer", "description": "Number of stores to return (1-20)."},
+                            "store_nbr": {"type": "integer"},
+                            "family": {"type": "string"},
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "get_store_ranking",
+                    "description": "Rank the 53 Favorita stores by accuracy, mae, rmse, fill_rate, hit_rate, win_rate, wape, bias, volume, unmet_units, excess_units, or improvement.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "family": {"type": "string"},
+                            "metric": {
+                                "type": "string",
+                                "enum": [
+                                    "accuracy", "wape", "mae", "rmse", "fill_rate",
+                                    "hit_rate", "win_rate", "bias", "volume",
+                                    "improvement", "unmet_units", "excess_units", "rmsle",
+                                ],
+                            },
+                            "ascending": {"type": "boolean"},
+                            "top_n": {"type": "integer"},
                         },
                     },
                 },
@@ -247,7 +322,7 @@ class StockwiseAgent:
                 "type": "function",
                 "function": {
                     "name": "find_notable_predictions",
-                    "description": "Find standout store-family-date predictions: largest_errors, largest_pct_errors, biggest_wins_vs_baseline, biggest_losses_vs_baseline, underforecasts (stockout risk), or overforecasts (waste risk).",
+                    "description": "Find standout predictions: largest_errors, largest_pct_errors, biggest_wins_vs_baseline, biggest_losses_vs_baseline, underforecasts (stockout risk), or overforecasts (waste risk).",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -256,12 +331,8 @@ class StockwiseAgent:
                             "mode": {
                                 "type": "string",
                                 "enum": [
-                                    "largest_errors",
-                                    "largest_pct_errors",
-                                    "biggest_wins_vs_baseline",
-                                    "biggest_losses_vs_baseline",
-                                    "underforecasts",
-                                    "overforecasts",
+                                    "largest_errors", "largest_pct_errors", "biggest_wins_vs_baseline",
+                                    "biggest_losses_vs_baseline", "underforecasts", "overforecasts",
                                 ],
                             },
                             "top_n": {"type": "integer"},
@@ -273,13 +344,13 @@ class StockwiseAgent:
                 "type": "function",
                 "function": {
                     "name": "explain_prediction",
-                    "description": "Explain WHY the Time-Series LightGBM model made a specific prediction for one store, product family, and date (2017-07-31 to 2017-08-15) using exact TreeSHAP feature contributions, holiday context, and comparison to the simple baseline, LGBM v1, and OLS.",
+                    "description": "Explain WHY the Time-Series LightGBM model made a specific prediction for store_nbr, family, and date (2017-07-31 to 2017-08-15) using exact TreeSHAP feature contributions, holiday context, and comparison to other models.",
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            "store_nbr": {"type": "integer", "description": "Store number (e.g. 1, 3, 44)."},
-                            "family": {"type": "string", "description": "Product family (e.g. BEVERAGES, GROCERY I, PRODUCE)."},
-                            "date": {"type": "string", "description": "Validation date in YYYY-MM-DD format (2017-07-31 to 2017-08-15)."},
+                            "store_nbr": {"type": "integer"},
+                            "family": {"type": "string"},
+                            "date": {"type": "string"},
                         },
                         "required": ["store_nbr", "family", "date"],
                     },
@@ -295,13 +366,13 @@ class StockwiseAgent:
                         "properties": {
                             "store_nbr": {"type": "integer"},
                             "family": {"type": "string"},
-                            "date": {"type": "string", "description": "YYYY-MM-DD (2017-07-31 to 2017-08-15)"},
-                            "onpromotion": {"type": "number", "description": "Hypothetical number of items on promotion that day."},
-                            "any_holiday": {"type": "integer", "description": "Set to 1 for holiday/event day, 0 for non-holiday."},
-                            "is_payday": {"type": "integer", "description": "Set to 1 for payday, 0 for non-payday."},
-                            "promo_roll_7": {"type": "number", "description": "Optional explicit 7-day rolling promo count."},
-                            "sales_lag_16": {"type": "number", "description": "Optional hypothetical sales 16 days ago."},
-                            "sales_roll_mean_7": {"type": "number", "description": "Optional hypothetical 7-day rolling average sales."},
+                            "date": {"type": "string"},
+                            "onpromotion": {"type": "number"},
+                            "any_holiday": {"type": "integer"},
+                            "is_payday": {"type": "integer"},
+                            "promo_roll_7": {"type": "number"},
+                            "sales_lag_16": {"type": "number"},
+                            "sales_roll_mean_7": {"type": "number"},
                         },
                         "required": ["store_nbr", "family", "date"],
                     },
@@ -311,15 +382,15 @@ class StockwiseAgent:
                 "type": "function",
                 "function": {
                     "name": "compute_restock_plan",
-                    "description": "Calculate recommended order quantities, forecast demand, safety stock, stock on hand, and Low stock / OK status using the exact dashboard formula.",
+                    "description": "Calculate recommended order quantities, forecast demand, safety stock, stock on hand, and Low stock / OK status.",
                     "parameters": {
                         "type": "object",
                         "properties": {
                             "store_nbr": {"type": "integer"},
                             "family": {"type": "string"},
-                            "days_to_cover": {"type": "integer", "description": "Planning horizon in days (1-16, default 7)."},
+                            "days_to_cover": {"type": "integer"},
                             "service_level": {"type": "string", "enum": ["80%", "90%", "95%", "99%"]},
-                            "stock_on_hand_days": {"type": "number", "description": "Assumed stock on hand in days of demand (0-7, default 2.0)."},
+                            "stock_on_hand_days": {"type": "number"},
                         },
                     },
                 },
@@ -366,7 +437,7 @@ class StockwiseAgent:
         return self._ask_local(question=question, context=context)
 
     # ------------------------------------------------------------------
-    # Gemini Backend (google-genai native function calling)
+    # Gemini Backend
     # ------------------------------------------------------------------
     def _ask_gemini(
         self,
@@ -399,26 +470,29 @@ class StockwiseAgent:
             wrapped.__doc__ = fn.__doc__
             return wrapped
 
-        # Define cleanly typed functions for Gemini automatic tool calling
         def get_model_overview() -> dict:
-            """Get the Time-Series LightGBM model overview, 6-model benchmark comparison, global feature importances, and EDA highlights."""
+            """Get model overview, 6-model multi-metric benchmark, segment scorecards, and global TreeSHAP importances."""
             return self._tool_get_model_overview()
 
         def get_performance_kpis(store_nbr: int | None = None, family: str | None = None) -> dict:
-            """Compute exact forecast units, actual units, WAPE, baseline WAPE, error reduction %, bias, and RMSLE."""
+            """Compute complete accuracy and inventory-risk KPIs (Accuracy, Fill Rate, MAE, RMSE, MdAPE, Unmet/Excess Units, Hit Rate, Win Rate, MASE, R^2, Bias, WAPE, RMSLE)."""
             return self._tool_get_performance_kpis(store_nbr=store_nbr, family=family)
 
         def get_family_breakdown(store_nbr: int | None = None) -> dict:
-            """Compare WAPE, baseline WAPE, improvement %, bias, and RMSLE across all 14 grocery families."""
+            """Compare Forecast Accuracy, MAE, Fill Rate, Hit Rate, Unmet/Excess Units, and Bias across all 14 grocery families."""
             return self._tool_get_family_breakdown(store_nbr=store_nbr)
+
+        def get_day_type_performance(store_nbr: int | None = None, family: str | None = None) -> dict:
+            """Compare accuracy, fill rate, and error reduction on Normal Weekdays vs. Weekends vs. Holidays vs. Paydays."""
+            return self._tool_get_day_type_performance(store_nbr=store_nbr, family=family)
 
         def get_store_ranking(
             family: str | None = None,
-            metric: str = "wape",
-            ascending: bool = True,
+            metric: str = "accuracy",
+            ascending: bool = False,
             top_n: int = 8,
         ) -> dict:
-            """Rank the 53 Favorita stores by metric (wape, bias, volume, improvement, rmsle)."""
+            """Rank the 53 Favorita stores by metric (accuracy, mae, rmse, fill_rate, hit_rate, win_rate, wape, bias, volume, improvement, unmet_units, excess_units)."""
             return self._tool_get_store_ranking(family=family, metric=metric, ascending=ascending, top_n=top_n)
 
         def find_notable_predictions(
@@ -478,6 +552,7 @@ class StockwiseAgent:
             _wrap("get_model_overview", get_model_overview),
             _wrap("get_performance_kpis", get_performance_kpis),
             _wrap("get_family_breakdown", get_family_breakdown),
+            _wrap("get_day_type_performance", get_day_type_performance),
             _wrap("get_store_ranking", get_store_ranking),
             _wrap("find_notable_predictions", find_notable_predictions),
             _wrap("explain_prediction", explain_prediction),
@@ -485,7 +560,6 @@ class StockwiseAgent:
             _wrap("compute_restock_plan", compute_restock_plan),
         ]
 
-        # Build explicit prompt with dashboard context + short recent history
         ctx_line = (
             f"Current dashboard context: store_nbr={context.get('store_nbr')}, "
             f"family={context.get('family')}, days_to_cover={context.get('days_to_cover', 7)}, "
@@ -496,7 +570,7 @@ class StockwiseAgent:
         for msg in history[-6:]:
             role = "user" if msg.get("role") == "user" else "model"
             contents.append(types.Content(role=role, parts=[types.Part.from_text(text=msg.get("content", ""))]))
-        contents.append(types.Content(role="user", parts=[types.Part.from_text(text=f"{ctx_line}\n\nUser question: {question}")]))
+        contents.append(types.Content(role=role if False else "user", parts=[types.Part.from_text(text=f"{ctx_line}\n\nUser question: {question}")]))
 
         try:
             client = genai.Client(api_key=api_key)
@@ -526,7 +600,7 @@ class StockwiseAgent:
             return fallback
 
     # ------------------------------------------------------------------
-    # OpenAI Backend (tool-calling loop)
+    # OpenAI Backend
     # ------------------------------------------------------------------
     def _ask_openai(
         self,
@@ -608,7 +682,7 @@ class StockwiseAgent:
             return fallback
 
     # ------------------------------------------------------------------
-    # Entity extraction helpers for Built-in Deterministic Analyst
+    # Entity extraction helpers
     # ------------------------------------------------------------------
     def _extract_store(self, text: str, default_store: int | None) -> int | None:
         m = re.search(r"\bstore\s*#?\s*(\d{1,2})\b", text, re.IGNORECASE)
@@ -634,11 +708,9 @@ class StockwiseAgent:
 
     def _extract_family(self, text: str, default_family: str | None) -> str | None:
         upper = text.upper()
-        # Sort longest first so "GROCERY II" matches before "GROCERY I"
         for fam in sorted(GROCERY_FAMILIES, key=len, reverse=True):
             if fam in upper:
                 return fam
-        # Friendly aliases
         aliases = {
             "BREAD": "BREAD/BAKERY",
             "BAKERY": "BREAD/BAKERY",
@@ -657,11 +729,9 @@ class StockwiseAgent:
         return default_family
 
     def _extract_date(self, text: str) -> str | None:
-        # Full ISO date
         m = re.search(r"\b(2017-(?:07|08)-\d{2})\b", text)
         if m and m.group(1) in self.store.dates:
             return m.group(1)
-        # Month + day like "Aug 11", "August 6", "Jul 31", "July 31"
         m2 = re.search(r"\b(jul(?:y)?|aug(?:ust)?)\s*(\d{1,2})(?:st|nd|rd|th)?\b", text, re.IGNORECASE)
         if m2:
             mon = "07" if m2.group(1).lower().startswith("jul") else "08"
@@ -669,7 +739,6 @@ class StockwiseAgent:
             cand = f"2017-{mon}-{day:02d}"
             if cand in self.store.dates:
                 return cand
-        # Day-first like "11 Aug"
         m3 = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(jul(?:y)?|aug(?:ust)?)\b", text, re.IGNORECASE)
         if m3:
             mon = "07" if m3.group(2).lower().startswith("jul") else "08"
@@ -751,14 +820,7 @@ class StockwiseAgent:
                 f"**Applied feature changes:**\n{changes_md or '- *(No feature value changed from baseline)*'}\n\n"
                 f"**Largest TreeSHAP shifts:**\n{shifts_md or '- Minimal shift in feature attributions.'}"
             )
-            return AgentResponse(
-                answer=answer,
-                tool_traces=traces,
-                suggested_followups=[
-                    f"Explain Store {st} {fam} on {dt}",
-                    f"What if Store {st} {fam} on {dt} has 0 items on promotion?",
-                ],
-            )
+            return AgentResponse(answer=answer, tool_traces=traces)
 
         # 2. Compare two stores
         pair = self._extract_two_stores(q)
@@ -768,23 +830,45 @@ class StockwiseAgent:
             kb = call("get_performance_kpis", store_nbr=st_b, family=family)
             answer = (
                 f"### Store Comparison — Store {st_a} vs. Store {st_b} ({family or 'All 14 families'})\n\n"
-                f"| Metric | {ka['scope']['store_label']} | {kb['scope']['store_label']} |\n"
+                f"| Easy-to-Explain Metric | {ka['scope']['store_label']} | {kb['scope']['store_label']} |\n"
                 f"|---|---:|---:|\n"
-                f"| Actual units | {ka['actual_units']:,.0f} | {kb['actual_units']:,.0f} |\n"
-                f"| Forecast units | {ka['forecast_units']:,.0f} | {kb['forecast_units']:,.0f} |\n"
-                f"| **Error (WAPE)** | **{ka['wape_pct']:.2f}%** | **{kb['wape_pct']:.2f}%** |\n"
-                f"| Baseline WAPE | {ka['baseline_wape_pct']:.2f}% | {kb['baseline_wape_pct']:.2f}% |\n"
-                f"| Error reduction vs baseline | {ka['wape_reduction_pct']:+.1f}% | {kb['wape_reduction_pct']:+.1f}% |\n"
-                f"| **Bias** | **{ka['bias_pct']:+.2f}%** | **{kb['bias_pct']:+.2f}%** |\n"
-                f"| RMSLE | {ka['rmsle']:.4f} | {kb['rmsle']:.4f} |\n"
+                f"| **Forecast Accuracy (1 − WAPE)** | **{ka['forecast_accuracy_pct']:.1f}%** | **{kb['forecast_accuracy_pct']:.1f}%** |\n"
+                f"| **Direct Fill Rate** | **{ka['fill_rate_pct']:.1f}%** | **{kb['fill_rate_pct']:.1f}%** |\n"
+                f"| Avg Daily Miss (MAE) | {ka['mae_units']:,.1f} u | {kb['mae_units']:,.1f} u |\n"
+                f"| Big-Miss Error (RMSE) | {ka['rmse_units']:,.1f} u | {kb['rmse_units']:,.1f} u |\n"
+                f"| Within ±15% Hit Rate | {ka['within_15_pct_rate']:.1f}% | {kb['within_15_pct_rate']:.1f}% |\n"
+                f"| Shortage / Unmet Units | {ka['unmet_demand_units']:,.0f} u | {kb['unmet_demand_units']:,.0f} u |\n"
+                f"| Surplus / Excess Units | {ka['excess_units']:,.0f} u | {kb['excess_units']:,.0f} u |\n"
+                f"| Win Rate vs. Simple Rule | {ka['win_rate_vs_baseline_pct']:.1f}% | {kb['win_rate_vs_baseline_pct']:.1f}% |\n"
+                f"| Forecast Bias | {ka['bias_pct']:+.2f}% | {kb['bias_pct']:+.2f}% |\n"
             )
-            better = st_a if ka["wape"] < kb["wape"] else st_b
-            answer += f"\n**Takeaway:** **Store {better}** has the lower forecast error (WAPE) over the 16-day validation window."
+            better = st_a if ka["forecast_accuracy_pct"] > kb["forecast_accuracy_pct"] else st_b
+            answer += f"\n**Takeaway:** **Store {better}** achieves higher overall forecast accuracy over the 16-day window."
             return AgentResponse(answer=answer, tool_traces=traces)
 
-        # 3. Explain a specific prediction (explicit date OR "why" + store/family)
-        if date is not None or any(k in ql for k in ["explain", "why did", "driver", "shap", "reason", "spike", "drop", "holiday"]):
-            # If user asked about "biggest win" or "holiday" without specifying store/family/date, find the top notable one first
+        # 3. Day-type performance (Holidays vs Weekends vs Normal Weekdays vs Paydays)
+        if any(k in ql for k in ["day type", "holiday vs", "holidays vs", "weekend vs", "weekends vs", "payday vs", "on holidays", "during holidays"]):
+            dtp = call("get_day_type_performance", store_nbr=store_nbr, family=family)
+            segs = dtp.get("segments", [])
+            lines = [
+                "| Day Type | Accuracy | Fill Rate | Avg Miss (MAE) | Within ±15% | Win Rate vs. Rule | Error Reduction |",
+                "|---|---:|---:|---:|---:|---:|---:|",
+            ]
+            for s in segs:
+                lines.append(
+                    f"| **{s['segment']}** | **{s['forecast_accuracy_pct']:.1f}%** | {s['fill_rate_pct']:.1f}% | "
+                    f"{s['mae_units']:,.1f} u | {s['within_15_pct_rate']:.1f}% | {s['win_rate_vs_baseline_pct']:.1f}% | "
+                    f"{s['wape_reduction_pct']:+.1f}% |"
+                )
+            answer = (
+                f"### Performance by Day Type — {dtp['store_scope']} · {dtp['family_scope']}\n\n"
+                + "\n".join(lines)
+                + "\n\n**Why this matters:** Holidays and weekends are where traditional 3-week rules struggle most—StockWise AI cuts error sharply on those high-stakes days."
+            )
+            return AgentResponse(answer=answer, tool_traces=traces)
+
+        # 4. Explain a specific prediction (explicit date OR "why"/"explain"/"driver"/"shap")
+        if date is not None or any(k in ql for k in ["explain", "why did", "driver", "shap", "reason", "spike", "drop"]):
             if date is None and (store_nbr is None or family is None or "win" in ql or "beat" in ql or "worst" in ql or "error" in ql):
                 mode = "biggest_wins_vs_baseline" if any(w in ql for w in ["win", "beat", "holiday", "baseline"]) else "largest_errors"
                 notable = call("find_notable_predictions", store_nbr=store_nbr, family=family, mode=mode, top_n=5)
@@ -799,10 +883,6 @@ class StockwiseAgent:
                             answer=self._format_explanation_markdown(exp, intro=f"Here is the #1 standout case (`{mode.replace('_', ' ')}`) for your scope:"),
                             tool_traces=traces,
                             explain_focus=explain_focus,
-                            suggested_followups=[
-                                f"What if Store {st_t} {fam_t} on {dt_t} was not a holiday?",
-                                f"What if Store {st_t} {fam_t} on {dt_t} had 20 items on promotion?",
-                            ],
                         )
 
             st_e = store_nbr if store_nbr is not None else 1
@@ -815,19 +895,13 @@ class StockwiseAgent:
                     answer=self._format_explanation_markdown(exp),
                     tool_traces=traces,
                     explain_focus=explain_focus,
-                    suggested_followups=[
-                        f"What if Store {st_e} {fam_e} on {dt_e} had 20 items on promotion?",
-                        f"What if Store {st_e} {fam_e} on {dt_e} was not a holiday?",
-                        f"Show restock order recommendations for Store {st_e}",
-                    ],
                 )
             return AgentResponse(answer=exp["error"], tool_traces=traces)
 
-        # 4. Restock / Reorder / Safety Stock
-        if any(k in ql for k in ["order", "restock", "reorder", "safety stock", "stock on hand", "inventory", "how much should"]):
+        # 5. Restock / Reorder / Safety Stock
+        if any(k in ql for k in ["order", "restock", "reorder", "safety stock", "stock on hand", "how much should"]):
             m_days = re.search(r"(\d{1,2})\s*days?", ql)
-            days = int(m_days.group(1)) if m_days else days_default
-            days = max(1, min(16, days))
+            days = max(1, min(16, int(m_days.group(1)))) if m_days else days_default
             svc = svc_default
             for lvl in SERVICE_LEVELS:
                 if lvl in ql:
@@ -863,95 +937,122 @@ class StockwiseAgent:
             )
             return AgentResponse(answer=answer, tool_traces=traces)
 
-        # 5. Model overview / benchmarks / feature importance
+        # 6. Inventory Risk / Fill Rate / Shortage / Excess / Easy Metrics summary
+        if any(k in ql for k in ["fill rate", "shortage", "unmet", "excess", "surplus", "waste", "hit rate", "win rate", "mae", "rmse", "mdape", "mase", "r2", "metric", "inventory risk"]):
+            kpis = call("get_performance_kpis", store_nbr=store_nbr, family=family)
+            if "error" in kpis:
+                return AgentResponse(answer=kpis["error"], tool_traces=traces)
+            scope = kpis["scope"]
+            answer = (
+                f"### Easy-to-Explain Accuracy & Inventory Risk Scorecard — {scope['store_label']} · {scope['family']}\n\n"
+                f"| Business Metric | **StockWise AI** | Simple 3-Week Rule | Impact |\n"
+                f"|---|---:|---:|---|\n"
+                f"| **Forecast Accuracy (1 − WAPE)** | **{kpis['forecast_accuracy_pct']:.1f}%** | {kpis['baseline_accuracy_pct']:.1f}% | **{kpis['forecast_accuracy_pct'] - kpis['baseline_accuracy_pct']:+.1f} pp** |\n"
+                f"| **Direct Fill Rate (before safety stock)** | **{kpis['fill_rate_pct']:.1f}%** | {kpis['baseline_fill_rate_pct']:.1f}% | **{kpis['fill_rate_gain_pp']:+.1f} pp** |\n"
+                f"| **Avg Daily Unit Miss (MAE)** | **{kpis['mae_units']:,.1f} u** | {kpis['baseline_mae_units']:,.1f} u | **{kpis['mae_reduction_pct']:+.1f}% smaller miss** |\n"
+                f"| **Big-Miss Error (RMSE)** | **{kpis['rmse_units']:,.1f} u** | {kpis['baseline_rmse_units']:,.1f} u | **{kpis['rmse_reduction_pct']:+.1f}% smaller** |\n"
+                f"| **Typical Aisle-Day Miss (MdAPE)** | **{kpis['mdape_pct']:.1f}%** | — | Robust median % error |\n"
+                f"| **Within ±15% Hit Rate** | **{kpis['within_15_pct_rate']:.1f}%** | {kpis['baseline_within_15_pct_rate']:.1f}% | **{kpis['within_15_gain_pp']:+.1f} pp more days on target** |\n"
+                f"| **Shortage / Unmet Demand Units** | **{kpis['unmet_demand_units']:,.0f} u** | {kpis['baseline_unmet_demand_units']:,.0f} u | **{kpis['unmet_demand_saved_units']:+,.0f} u saved ({kpis['unmet_demand_reduction_pct']:.1f}%)** |\n"
+                f"| **Surplus / Overstock Units** | **{kpis['excess_units']:,.0f} u** | {kpis['baseline_excess_units']:,.0f} u | **{kpis['excess_units_saved']:+,.0f} u saved ({kpis['excess_units_reduction_pct']:.1f}%)** |\n"
+                f"| **Head-to-Head Win Rate** | **{kpis['win_rate_vs_baseline_pct']:.1f}%** | — | Beat simple rule on {kpis['win_rate_vs_baseline_pct']:.1f}% of aisle-days |\n"
+                f"| **Variance Explained ($R^2$) / MASE** | **{kpis['r2']:.3f} / {kpis['mase']:.3f}** | — | MASE < 1.0 beats seasonal naive |\n"
+                f"| Forecast Bias | {kpis['bias_pct']:+.2f}% | — | {kpis['bias_interpretation']} |\n"
+            )
+            return AgentResponse(answer=answer, tool_traces=traces)
+
+        # 7. Model overview / benchmarks / feature importance
         if any(k in ql for k in ["how does", "model work", "benchmark", "compare model", "feature", "important", "ols", "architecture", "summary", "overview"]):
             ov = call("get_model_overview")
             bench_lines = [
-                "| Model | RMSLE | WAPE | Bias |",
-                "|---|---:|---:|---:|",
+                "| Model | Accuracy | Fill Rate | Avg Miss (MAE) | Big-Miss (RMSE) | Typical % (MdAPE) | Within ±15% | MASE | R² |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
             ]
             for b in ov.get("benchmarks", []):
                 bold = "**" if b["model"] == "LightGBM time-series" else ""
                 bench_lines.append(
-                    f"| {bold}{b['model']}{bold} | {bold}{b['rmsle']:.4f}{bold} | {bold}{b['wape']*100:.2f}%{bold} | {bold}{b['bias']*100:+.2f}%{bold} |"
+                    f"| {bold}{b['model']}{bold} | {bold}{b['forecast_accuracy_pct']:.1f}%{bold} | "
+                    f"{bold}{b['fill_rate_pct']:.1f}%{bold} | {bold}{b['mae_units']:.1f}{bold} | "
+                    f"{bold}{b['rmse_units']:.1f}{bold} | {bold}{b['mdape_pct']:.1f}%{bold} | "
+                    f"{bold}{b['within_15_pct_rate']:.1f}%{bold} | {bold}{b['mase']:.3f}{bold} | {bold}{b['r2']:.3f}{bold} |"
                 )
             shap_lines = [
-                f"- **{f['label']}** (`{f['feature']}`): mean |SHAP| = `{f['mean_abs_shap_log']:.4f}` (~`{f['approx_avg_pct_effect']:.1f}%` typical multiplicative impact)"
+                f"- **{f['label']}** (`{f['feature']}`): typical multiplicative impact ~`{f['approx_avg_pct_effect']:.1f}%`"
                 for f in ov.get("top_features_by_shap", [])[:7]
             ]
             answer = (
                 f"### Model Overview — {ov['model_name']}\n\n"
-                f"Trained on **{ov.get('train_rows', 545818):,} rows** (`2015-06-01` to `2017-07-30`, 53 Favorita stores excluding Store 52, 14 core grocery families) "
-                f"and validated on the final 16 days (`{ov.get('val_window', '2017-07-31 to 2017-08-15')}`, **{ov.get('val_rows', 11872):,} rows**). "
-                f"It predicts `log1p(sales)` using 22 leakage-free features (sales lags ≥ 16 days, 16-day-lagged rolling means/std, promo lags/leads/7-day sum, calendar, holiday, and Ecuador payday flags).\n\n"
-                f"#### 6-Model Benchmark Comparison\n"
+                f"Trained on **{ov.get('train_rows', 545818):,} rows** (`2015-06-01` to `2017-07-30`, 53 Favorita stores, 14 core grocery families) "
+                f"and validated on the final 16 days (`{ov.get('val_window', '2017-07-31 to 2017-08-15')}`, **{ov.get('val_rows', 11872):,} rows**).\n\n"
+                f"#### 6-Model Multi-Metric Benchmark\n"
                 + "\n".join(bench_lines)
-                + "\n\n#### Top Global Prediction Drivers (by Exact Mean |TreeSHAP|)\n"
+                + "\n\n#### Top Global Forecast Drivers (Exact Mean |TreeSHAP|)\n"
                 + ("\n".join(shap_lines) if shap_lines else "- Run training to view TreeSHAP importances.")
             )
-            return AgentResponse(
-                answer=answer,
-                tool_traces=traces,
-                suggested_followups=[
-                    "Which families have the highest forecast error?",
-                    "Show the biggest wins over the simple baseline",
-                    "Explain Store 1 BEVERAGES on 2017-08-11",
-                ],
-            )
+            return AgentResponse(answer=answer, tool_traces=traces)
 
-        # 6. Store rankings (best/worst stores)
+        # 8. Store rankings
         if any(k in ql for k in ["which store", "best store", "worst store", "top store", "rank store", "stores have"]):
-            worst = any(k in ql for k in ["worst", "highest error", "most error", "hardest", "bad"])
-            metric = "improvement" if "baseline" in ql or "improve" in ql else "volume" if "volume" in ql or "biggest" in ql or "largest" in ql else "wape"
-            ascending = (metric == "wape" and not worst)
+            worst = any(k in ql for k in ["worst", "highest error", "most error", "hardest", "lowest accuracy", "lowest fill"])
+            if "fill" in ql:
+                metric, ascending = "fill_rate", worst
+            elif "mae" in ql:
+                metric, ascending = "mae", not worst
+            elif "baseline" in ql or "improve" in ql:
+                metric, ascending = "improvement", worst
+            elif "volume" in ql or "biggest" in ql or "largest" in ql:
+                metric, ascending = "volume", False
+            else:
+                metric, ascending = "accuracy", worst
             res = call("get_store_ranking", family=family, metric=metric, ascending=ascending, top_n=8)
             lines = [
-                "| Store | City | Type | WAPE | Baseline WAPE | Improvement | Bias | Actual Units |",
-                "|---|---|---|---:|---:|---:|---:|---:|",
+                "| Store | City | Type | Accuracy | Fill Rate | Avg Miss (MAE) | Within ±15% | Win Rate | Bias |",
+                "|---|---|---|---:|---:|---:|---:|---:|---:|",
             ]
             for s in res["stores"]:
                 lines.append(
                     f"| Store {s['store_nbr']} | {s.get('city', '—')} | {s.get('store_type', '—')} | "
-                    f"**{s['wape_pct']:.2f}%** | {s['baseline_wape_pct']:.2f}% | {s['wape_reduction_pct']:+.1f}% | "
-                    f"{s['bias_pct']:+.2f}% | {s['actual_units']:,.0f} |"
+                    f"**{s['forecast_accuracy_pct']:.1f}%** | {s['fill_rate_pct']:.1f}% | {s['mae_units']:,.1f} u | "
+                    f"{s['within_15_pct_rate']:.1f}% | {s['win_rate_vs_baseline_pct']:.1f}% | {s['bias_pct']:+.1f}% |"
                 )
-            title_adj = "Highest-Error" if worst else "Best-Performing" if metric == "wape" else f"Top Stores by {metric.title()}"
-            answer = f"### {title_adj} Stores ({res['family_scope']})\n\n" + "\n".join(lines)
+            title_adj = "Lowest-Performing" if worst else "Best-Performing"
+            answer = f"### {title_adj} Stores by `{metric}` ({res['family_scope']})\n\n" + "\n".join(lines)
             return AgentResponse(answer=answer, tool_traces=traces)
 
-        # 7. Family error breakdown
-        if any(k in ql for k in ["famil", "categor", "which product", "hardest to predict", "easiest to predict"]):
+        # 9. Family error breakdown
+        if any(k in ql for k in ["famil", "categor", "which product", "hardest to predict", "easiest to predict", "aisle"]):
             fb = call("get_family_breakdown", store_nbr=store_nbr)
             fams = fb["families"]
             easiest = fams[:3]
             hardest = list(reversed(fams[-3:]))
             lines = [
-                "| Product Family | Model WAPE | Baseline WAPE | Error Reduction | Bias | Actual Units |",
-                "|---|---:|---:|---:|---:|---:|",
+                "| Product Family | Accuracy | Fill Rate | Avg Miss (MAE) | Typical % (MdAPE) | Within ±15% | Unmet Units | Excess Units | Bias |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
             ]
             for f in fams:
                 lines.append(
-                    f"| {f['family']} | **{f['wape_pct']:.2f}%** | {f['baseline_wape_pct']:.2f}% | "
-                    f"{f['wape_reduction_pct']:+.1f}% | {f['bias_pct']:+.2f}% | {f['actual_units']:,.0f} |"
+                    f"| {f['family']} | **{f['forecast_accuracy_pct']:.1f}%** | {f['fill_rate_pct']:.1f}% | "
+                    f"{f['mae_units']:,.1f} | {f['mdape_pct']:.1f}% | {f['within_15_pct_rate']:.1f}% | "
+                    f"{f['unmet_demand_units']:,.0f} | {f['excess_units']:,.0f} | {f['bias_pct']:+.1f}% |"
                 )
             answer = (
-                f"### Forecast Accuracy by Product Family — {fb['store_scope']}\n\n"
-                f"- **Most accurate (lowest WAPE):** "
-                + ", ".join(f"**{x['family']}** (`{x['wape_pct']:.1f}%`)" for x in easiest)
-                + "\n- **Hardest to forecast (highest WAPE):** "
-                + ", ".join(f"**{x['family']}** (`{x['wape_pct']:.1f}%`)" for x in hardest)
+                f"### Forecast Scorecard by Product Family — {fb['store_scope']}\n\n"
+                f"- **Highest accuracy:** "
+                + ", ".join(f"**{x['family']}** (`{x['forecast_accuracy_pct']:.1f}%`)" for x in easiest)
+                + "\n- **Hardest to forecast:** "
+                + ", ".join(f"**{x['family']}** (`{x['forecast_accuracy_pct']:.1f}%`)" for x in hardest)
                 + "\n\n"
                 + "\n".join(lines)
             )
             return AgentResponse(answer=answer, tool_traces=traces)
 
-        # 8. Notable errors / stockout risks / overforecasting / wins vs baseline
-        if any(k in ql for k in ["error", "miss", "wrong", "stockout", "underforecast", "overforecast", "waste", "win", "beat", "worst", "anomal"]):
+        # 10. Notable errors / stockout risks / overforecasting / wins vs baseline
+        if any(k in ql for k in ["error", "miss", "wrong", "stockout", "underforecast", "overforecast", "win", "beat", "worst", "anomal"]):
             if any(k in ql for k in ["win", "beat"]):
                 mode = "biggest_wins_vs_baseline"
             elif any(k in ql for k in ["stockout", "under"]):
                 mode = "underforecasts"
-            elif any(k in ql for k in ["waste", "over"]):
+            elif any(k in ql for k in ["over"]):
                 mode = "overforecasts"
             else:
                 mode = "largest_errors"
@@ -968,37 +1069,26 @@ class StockwiseAgent:
                     f"| {r['date']} | Store {r['store_nbr']} | {r['family']} | {r['actual_sales']:,.0f} | "
                     f"**{r['model_forecast']:,.0f}** | {r['simple_baseline']:,.0f} | {r['error_units']:+,.0f} | {ctx} |"
                 )
-            top = rows[0] if rows else None
             answer = f"### Standout Predictions — `{mode.replace('_', ' ')}`\n\n" + "\n".join(lines)
-            followups = []
-            if top:
-                followups.append(f"Explain Store {top['store_nbr']} {top['family']} on {top['date']}")
-            return AgentResponse(answer=answer, tool_traces=traces, suggested_followups=followups)
+            return AgentResponse(answer=answer, tool_traces=traces)
 
-        # 9. Default: KPI summary + family snapshot for current scope
+        # 11. Default: Rich Easy-to-Explain Executive KPI Summary
         kpis = call("get_performance_kpis", store_nbr=store_nbr, family=family)
         if "error" in kpis:
             return AgentResponse(answer=kpis["error"], tool_traces=traces)
         scope = kpis["scope"]
         answer = (
             f"### Forecast Performance — {scope['store_label']} · {scope['family']}\n"
-            f"*Window: `{scope['date_start']}` to `{scope['date_end']}` ({scope['n_days']} days, {scope['n_rows']:,} series-days)*\n\n"
-            f"- **Forecast units:** `{kpis['forecast_units']:,.0f}` vs. **Actual:** `{kpis['actual_units']:,.0f}` (`{kpis['unit_diff']:+,.0f}` units)\n"
-            f"- **Error (WAPE):** **`{kpis['wape_pct']:.2f}%`** vs. Simple Baseline `{kpis['baseline_wape_pct']:.2f}%` (**`{kpis['wape_reduction_pct']:+.1f}%` error reduction**)\n"
-            f"- **Bias:** **`{kpis['bias_pct']:+.2f}%`** — *{kpis['bias_interpretation']}*\n"
-            f"- **RMSLE:** `{kpis['rmsle']:.4f}` (vs. Baseline `{kpis['baseline_rmsle']:.4f}`)\n\n"
-            f"Ask me to **explain any specific date/store/family** with TreeSHAP (e.g., *\"Explain Store 1 BEVERAGES on 2017-08-11\"*), "
-            f"**run a what-if simulation**, **rank stores/families**, or **compute a restock plan**."
+            f"*Window: `{scope['date_start']}` to `{scope['date_end']}` ({scope['n_days']} days, {scope['n_rows']:,} aisle-days)*\n\n"
+            f"- **Forecast Accuracy:** **`{kpis['forecast_accuracy_pct']:.1f}%`** *(Simple rule: `{kpis['baseline_accuracy_pct']:.1f}%` — **`{kpis['wape_reduction_pct']:.1f}%` fewer errors**)*\n"
+            f"- **Direct Fill Rate (before safety stock):** **`{kpis['fill_rate_pct']:.1f}%`** *(vs. `{kpis['baseline_fill_rate_pct']:.1f}%` baseline)*\n"
+            f"- **Average Daily Unit Miss (MAE):** **`{kpis['mae_units']:,.1f}` units** *(vs. `{kpis['baseline_mae_units']:,.1f}` baseline)* · **Typical % Miss (MdAPE):** **`{kpis['mdape_pct']:.1f}%`**\n"
+            f"- **Within ±15% Hit Rate:** **`{kpis['within_15_pct_rate']:.1f}%`** of aisle-days · **Head-to-Head Win Rate:** beat simple rule **`{kpis['win_rate_vs_baseline_pct']:.1f}%`** of the time\n"
+            f"- **Inventory Risk Saved vs. Baseline:** prevented **`{kpis['unmet_demand_saved_units']:,.0f}` shortage units** and **`{kpis['excess_units_saved']:,.0f}` excess/overstock units**\n"
+            f"- **Bias:** `{kpis['bias_pct']:+.2f}%` (*{kpis['bias_interpretation']}*) · **$R^2$:** `{kpis['r2']:.3f}` · **MASE:** `{kpis['mase']:.3f}`\n\n"
+            f"Try asking me to **explain a specific day**, **compare holidays vs. regular days**, **inspect fill rate & stockout risk**, **run a what-if promotion**, or **compute a restock plan**!"
         )
-        return AgentResponse(
-            answer=answer,
-            tool_traces=traces,
-            suggested_followups=[
-                f"Explain Store {store_nbr or 1} {family or 'BEVERAGES'} on 2017-08-11",
-                "Which families have the highest forecast error?",
-                "What if Store 1 BEVERAGES on 2017-08-11 was not a holiday?",
-            ],
-        )
+        return AgentResponse(answer=answer, tool_traces=traces)
 
     @staticmethod
     def _format_explanation_markdown(exp: dict[str, Any], intro: str | None = None) -> str:
@@ -1010,7 +1100,7 @@ class StockwiseAgent:
             header += f"> **Holiday / Event:** {exp['holiday_desc']}\n"
 
         summary = (
-            f"\n| Actual Sales | **Time-Series LGBM** | Simple Baseline (3-wk avg) | LGBM v1 (no lags) | OLS |\n"
+            f"\n| Actual Sales | **StockWise AI** | Simple 3-Week Rule | Basic AI (no lags) | OLS |\n"
             f"|---:|---:|---:|---:|---:|\n"
             f"| {exp['actual_sales']:,.1f} | **{exp['model_forecast']:,.1f}** | {exp['simple_baseline']:,.1f} | "
             f"{exp['lgbm_v1_forecast']:,.1f} | {exp['ols_forecast']:,.1f} |\n\n"
@@ -1018,14 +1108,14 @@ class StockwiseAgent:
 
         err_sign = "over-predicted" if exp["forecast_error_units"] > 0 else "under-predicted"
         beat_txt = (
-            f"beat the simple baseline by **`{exp['error_saved_vs_baseline_units']:,.1f}` fewer units of error**"
+            f"beat the simple 3-week rule by **`{exp['error_saved_vs_baseline_units']:,.1f}` fewer units of error**"
             if exp["model_beat_baseline"]
-            else f"trailed the simple baseline by `{abs(exp['error_saved_vs_baseline_units']):,.1f}` units"
+            else f"trailed the simple 3-week rule by `{abs(exp['error_saved_vs_baseline_units']):,.1f}` units"
         )
         narrative = (
-            f"- **Accuracy:** The model {err_sign} actual demand by `{abs(exp['forecast_error_units']):,.1f}` units "
+            f"- **Accuracy:** StockWise AI {err_sign} actual demand by `{abs(exp['forecast_error_units']):,.1f}` units "
             f"(`{exp['forecast_error_pct']:+.1f}%`) and {beat_txt}.\n"
-            f"- **How the model built `{exp['model_forecast']:,.1f}` units** (starting from global average log-base `{exp['shap_base_units']:,.1f}` units):\n"
+            f"- **How the model built `{exp['model_forecast']:,.1f}` units** (starting from global average `{exp['shap_base_units']:,.1f}` units):\n"
         )
 
         pos = exp["top_positive_drivers"][:4]

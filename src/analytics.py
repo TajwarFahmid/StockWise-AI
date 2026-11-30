@@ -1,4 +1,4 @@
-"""Deterministic analytics, restock math, TreeSHAP explainability, and what-if simulation."""
+"""Deterministic analytics, comprehensive retail metrics, TreeSHAP explainability, and what-if simulation."""
 from __future__ import annotations
 
 import json
@@ -23,6 +23,7 @@ from src.config import (
     VAL_SHAP_PARQUET,
     WEEKDAY_NAMES,
 )
+from src.metrics import METRIC_GLOSSARY, compute_forecast_metrics
 
 
 def compute_wape(df: pd.DataFrame, pred_col: str = "pred") -> float:
@@ -101,59 +102,52 @@ class StockwiseDataStore:
             df = df[df["family"].str.upper() == family.upper()]
         return df
 
+    def filter_val_shap(
+        self,
+        store_nbr: int | None = None,
+        family: str | None = None,
+    ) -> pd.DataFrame:
+        if not self.has_shap:
+            return pd.DataFrame()
+        df = self.val_shap
+        if store_nbr is not None:
+            df = df[df["store_nbr"] == int(store_nbr)]
+        if family is not None and family.upper() != "ALL":
+            df = df[df["family"].str.upper() == family.upper()]
+        return df
+
     def compute_kpis(
         self,
         store_nbr: int | None = None,
         family: str | None = None,
     ) -> dict[str, Any]:
-        sel = self.filter_forecasts(store_nbr=store_nbr, family=family)
+        """Compute complete statistical + inventory-risk + FVA metrics for any scope."""
+        sel = self.filter_val_shap(store_nbr=store_nbr, family=family) if self.has_shap else self.filter_forecasts(store_nbr=store_nbr, family=family)
         if len(sel) == 0:
             return {"error": "No data matches the selected store/family filter."}
 
-        actual_units = float(sel["sales"].sum())
-        forecast_units = float(sel["pred"].sum())
-        wape = compute_wape(sel, "pred")
-        bias = compute_bias(sel, "pred")
-        rmsle = compute_rmsle(sel, "pred")
+        y_true = sel["sales"].to_numpy(dtype=float)
+        y_pred = sel["pred"].to_numpy(dtype=float)
+        y_base = sel["baseline"].to_numpy(dtype=float) if ("baseline" in sel.columns and sel["baseline"].notna().all()) else None
+        y_naive = sel["sales_lag_21"].to_numpy(dtype=float) if "sales_lag_21" in sel.columns else None
 
-        has_base = "baseline" in sel.columns and sel["baseline"].notna().all()
-        base_wape = compute_wape(sel, "baseline") if has_base else None
-        base_rmsle = compute_rmsle(sel, "baseline") if has_base else None
-        wape_reduction = ((base_wape - wape) / base_wape) if (base_wape and base_wape > 0) else None
-        rmsle_reduction = ((base_rmsle - rmsle) / base_rmsle) if (base_rmsle and base_rmsle > 0) else None
-
-        dates = sorted(sel["date"].unique())
-        return {
-            "scope": {
-                "store_nbr": store_nbr,
-                "store_label": self.store_label(store_nbr) if store_nbr is not None else "All 53 stores",
-                "family": family if (family and family.upper() != "ALL") else "All 14 families",
-                "date_start": str(dates[0]),
-                "date_end": str(dates[-1]),
-                "n_days": len(dates),
-                "n_rows": int(len(sel)),
-            },
-            "forecast_units": round(forecast_units, 1),
-            "actual_units": round(actual_units, 1),
-            "unit_diff": round(forecast_units - actual_units, 1),
-            "wape": round(wape, 5),
-            "wape_pct": round(wape * 100, 2),
-            "bias": round(bias, 5),
-            "bias_pct": round(bias * 100, 2),
-            "bias_interpretation": (
-                "Under-forecasting (risks stockouts)"
-                if bias < -0.005
-                else "Over-forecasting (risks waste/overstock)"
-                if bias > 0.005
-                else "Nearly unbiased"
-            ),
-            "rmsle": round(rmsle, 5),
-            "baseline_wape": round(base_wape, 5) if base_wape is not None else None,
-            "baseline_wape_pct": round(base_wape * 100, 2) if base_wape is not None else None,
-            "baseline_rmsle": round(base_rmsle, 5) if base_rmsle is not None else None,
-            "wape_reduction_pct": round(wape_reduction * 100, 2) if wape_reduction is not None else None,
-            "rmsle_reduction_pct": round(rmsle_reduction * 100, 2) if rmsle_reduction is not None else None,
+        metrics = compute_forecast_metrics(
+            y_true=y_true,
+            y_pred=y_pred,
+            y_baseline=y_base,
+            y_seasonal_naive=y_naive,
+        )
+        dates = sorted(sel["date"].astype(str).str.slice(0, 10).unique())
+        metrics["scope"] = {
+            "store_nbr": store_nbr,
+            "store_label": self.store_label(store_nbr) if store_nbr is not None else "All 53 stores",
+            "family": family if (family and family.upper() != "ALL") else "All 14 families",
+            "date_start": str(dates[0]),
+            "date_end": str(dates[-1]),
+            "n_days": len(dates),
+            "n_rows": int(len(sel)),
         }
+        return metrics
 
     def daily_series(
         self,
@@ -169,33 +163,61 @@ class StockwiseDataStore:
         daily = sel.groupby("date", as_index=False).agg(agg_cols).sort_values("date")
         daily["error"] = daily["pred"] - daily["sales"]
         daily["abs_error"] = daily["error"].abs()
-        daily["dow"] = pd.to_datetime(daily["date"]).dt.dayofweek
+        daily["dow"] = pd.to_datetime(daily["date"]).dt.day_of_week
         daily["weekday"] = daily["dow"].map(lambda i: WEEKDAY_NAMES[int(i)])
         return daily
 
     def family_error_breakdown(self, store_nbr: int | None = None) -> pd.DataFrame:
-        bs = self.filter_forecasts(store_nbr=store_nbr, family=None)
+        bs = self.filter_val_shap(store_nbr=store_nbr) if self.has_shap else self.filter_forecasts(store_nbr=store_nbr)
         rows = []
         has_base = "baseline" in bs.columns and bs["baseline"].notna().all()
+        has_naive = "sales_lag_21" in bs.columns
         for fam, grp in bs.groupby("family"):
-            m_wape = compute_wape(grp, "pred")
-            b_wape = compute_wape(grp, "baseline") if has_base else np.nan
-            imp = ((b_wape - m_wape) / b_wape * 100) if (has_base and b_wape > 0) else np.nan
-            rows.append(
-                {
-                    "family": str(fam),
-                    "actual_units": float(grp["sales"].sum()),
-                    "forecast_units": float(grp["pred"].sum()),
-                    "wape": m_wape,
-                    "wape_pct": round(m_wape * 100, 2),
-                    "baseline_wape": b_wape,
-                    "baseline_wape_pct": round(b_wape * 100, 2) if has_base else None,
-                    "wape_reduction_pct": round(imp, 2) if has_base else None,
-                    "bias_pct": round(compute_bias(grp, "pred") * 100, 2),
-                    "rmsle": round(compute_rmsle(grp, "pred"), 4),
-                }
+            m = compute_forecast_metrics(
+                y_true=grp["sales"].to_numpy(dtype=float),
+                y_pred=grp["pred"].to_numpy(dtype=float),
+                y_baseline=grp["baseline"].to_numpy(dtype=float) if has_base else None,
+                y_seasonal_naive=grp["sales_lag_21"].to_numpy(dtype=float) if has_naive else None,
             )
-        return pd.DataFrame(rows).sort_values("wape", ascending=True).reset_index(drop=True)
+            m["family"] = str(fam)
+            rows.append(m)
+        df = pd.DataFrame(rows)
+        if len(df) > 0:
+            df = df.sort_values("wape", ascending=True).reset_index(drop=True)
+        return df
+
+    def day_type_breakdown(
+        self,
+        store_nbr: int | None = None,
+        family: str | None = None,
+    ) -> pd.DataFrame:
+        """Compare model accuracy & inventory risk on Normal Weekdays, Weekends, Holidays, and Paydays."""
+        if not self.has_shap:
+            return pd.DataFrame()
+        sub_all = self.filter_val_shap(store_nbr=store_nbr, family=family)
+        if len(sub_all) == 0:
+            return pd.DataFrame()
+
+        masks = [
+            ("Normal Weekdays", (sub_all["any_holiday"] == 0) & (sub_all["is_weekend"] == 0) & (sub_all["is_payday"] == 0)),
+            ("Weekends (Sat–Sun)", sub_all["is_weekend"] == 1),
+            ("Holidays / Events", sub_all["any_holiday"] == 1),
+            ("Paydays (15th / Month-End)", sub_all["is_payday"] == 1),
+        ]
+        rows = []
+        for label, mask in masks:
+            g = sub_all[mask]
+            if len(g) == 0:
+                continue
+            m = compute_forecast_metrics(
+                y_true=g["sales"].to_numpy(dtype=float),
+                y_pred=g["pred"].to_numpy(dtype=float),
+                y_baseline=g["baseline"].to_numpy(dtype=float),
+                y_seasonal_naive=g["sales_lag_21"].to_numpy(dtype=float),
+            )
+            m["segment"] = label
+            rows.append(m)
+        return pd.DataFrame(rows)
 
     def weekday_breakdown(
         self,
@@ -205,12 +227,17 @@ class StockwiseDataStore:
         sel = self.filter_forecasts(store_nbr=store_nbr, family=family).copy()
         if len(sel) == 0:
             return pd.DataFrame(columns=["dow", "weekday", "sales", "pred", "bias_pct", "wape_pct"])
-        sel["dow"] = pd.to_datetime(sel["date"]).dt.dayofweek
+        sel["dow"] = pd.to_datetime(sel["date"]).dt.day_of_week
         rows = []
         for dow in range(7):
             g = sel[sel["dow"] == dow]
             if len(g) == 0:
                 continue
+            m = compute_forecast_metrics(
+                y_true=g["sales"].to_numpy(dtype=float),
+                y_pred=g["pred"].to_numpy(dtype=float),
+                y_baseline=g["baseline"].to_numpy(dtype=float) if "baseline" in g.columns else None,
+            )
             rows.append(
                 {
                     "dow": dow,
@@ -218,8 +245,11 @@ class StockwiseDataStore:
                     "sales": float(g["sales"].sum()),
                     "pred": float(g["pred"].sum()),
                     "baseline": float(g["baseline"].sum()) if "baseline" in g.columns else np.nan,
-                    "wape_pct": round(compute_wape(g, "pred") * 100, 2),
-                    "bias_pct": round(compute_bias(g, "pred") * 100, 2),
+                    "forecast_accuracy_pct": m["forecast_accuracy_pct"],
+                    "wape_pct": m["wape_pct"],
+                    "mae_units": m["mae_units"],
+                    "fill_rate_pct": m["fill_rate_pct"],
+                    "bias_pct": m["bias_pct"],
                 }
             )
         return pd.DataFrame(rows)
@@ -307,7 +337,6 @@ class StockwiseDataStore:
         actual_units = float(row["sales"])
         baseline_units = float(row["baseline"])
 
-        # Proportional unit allocation so unit impacts sum to (pred_units - base_units)
         total_log_delta = pred_log_raw - base_log
         total_unit_delta = pred_units - base_units
 
@@ -359,7 +388,6 @@ class StockwiseDataStore:
             for grp, val in sorted(group_totals_log.items(), key=lambda kv: abs(kv[1]), reverse=True)
         ]
 
-        # Compare model vs simple baseline
         model_abs_err = abs(actual_units - pred_units)
         base_abs_err = abs(actual_units - baseline_units)
         vs_baseline_diff = pred_units - baseline_units
@@ -443,7 +471,6 @@ class StockwiseDataStore:
         model = bundle["model"]
         feature_cols = bundle["feature_cols"]
 
-        # Build original and modified 1-row feature DataFrames with exact training category dtypes
         base_dict = {col: row[col] for col in feature_cols}
         mod_dict = dict(base_dict)
 
@@ -459,7 +486,6 @@ class StockwiseDataStore:
                 mod_dict[key] = new_num
                 applied_changes[key] = {"old": round(old_val, 2), "new": round(new_num, 2)}
 
-        # Keep derived flags consistent if the user didn't explicitly override them
         if (
             sync_promo_roll_7
             and "onpromotion" in applied_changes
@@ -498,7 +524,6 @@ class StockwiseDataStore:
         delta_units = new_pred - orig_pred
         delta_pct = (delta_units / orig_pred * 100.0) if orig_pred > 0 else 0.0
 
-        # Feature-level SHAP shift between scenario and original
         shap_shifts = []
         for idx, feat in enumerate(feature_cols):
             diff_log = float(shap_pair[1, idx] - shap_pair[0, idx])
@@ -589,56 +614,76 @@ class StockwiseDataStore:
     def store_ranking(
         self,
         family: str | None = None,
-        metric: str = "wape",
-        ascending: bool = True,
+        metric: str = "accuracy",
+        ascending: bool = False,
         top_n: int = 10,
     ) -> list[dict[str, Any]]:
-        """Rank stores by WAPE, bias, total volume, or improvement vs baseline."""
-        df = self.filter_forecasts(store_nbr=None, family=family)
-        meta_lookup: dict[int, dict[str, Any]] = {}
-        if self.has_shap:
-            for st, grp in self.val_shap.groupby("store_nbr"):
-                r0 = grp.iloc[0]
-                meta_lookup[int(st)] = {
-                    "city": str(r0["city"]),
-                    "state": str(r0["state"]),
-                    "store_type": str(r0["store_type"]),
-                    "cluster": int(r0["cluster"]),
-                }
+        """Rank stores by accuracy, MAE, RMSE, fill rate, hit rate, win rate, WAPE, bias, volume, or improvement."""
+        df = self.filter_val_shap(family=family) if self.has_shap else self.filter_forecasts(family=family)
+        has_base = "baseline" in df.columns and df["baseline"].notna().all()
+        has_naive = "sales_lag_21" in df.columns
 
         rows = []
         for st, grp in df.groupby("store_nbr"):
             st_int = int(st)
-            w = compute_wape(grp, "pred")
-            bw = compute_wape(grp, "baseline") if "baseline" in grp.columns else np.nan
-            imp = ((bw - w) / bw * 100.0) if (not math.isnan(bw) and bw > 0) else 0.0
+            m = compute_forecast_metrics(
+                y_true=grp["sales"].to_numpy(dtype=float),
+                y_pred=grp["pred"].to_numpy(dtype=float),
+                y_baseline=grp["baseline"].to_numpy(dtype=float) if has_base else None,
+                y_seasonal_naive=grp["sales_lag_21"].to_numpy(dtype=float) if has_naive else None,
+            )
             row = {
                 "store_nbr": st_int,
-                "actual_units": round(float(grp["sales"].sum()), 1),
-                "forecast_units": round(float(grp["pred"].sum()), 1),
-                "wape_pct": round(w * 100.0, 2),
-                "baseline_wape_pct": round(bw * 100.0, 2) if not math.isnan(bw) else None,
-                "wape_reduction_pct": round(imp, 2),
-                "bias_pct": round(compute_bias(grp, "pred") * 100.0, 2),
-                "rmsle": round(compute_rmsle(grp, "pred"), 4),
+                "actual_units": m["actual_units"],
+                "forecast_units": m["forecast_units"],
+                "forecast_accuracy_pct": m["forecast_accuracy_pct"],
+                "wape_pct": m["wape_pct"],
+                "mae_units": m["mae_units"],
+                "rmse_units": m["rmse_units"],
+                "mdape_pct": m["mdape_pct"],
+                "fill_rate_pct": m["fill_rate_pct"],
+                "within_15_pct_rate": m["within_15_pct_rate"],
+                "unmet_demand_units": m["unmet_demand_units"],
+                "excess_units": m["excess_units"],
+                "baseline_wape_pct": m.get("baseline_wape_pct"),
+                "wape_reduction_pct": m.get("wape_reduction_pct", 0.0),
+                "win_rate_vs_baseline_pct": m.get("win_rate_vs_baseline_pct", 0.0),
+                "bias_pct": m["bias_pct"],
+                "rmsle": m["rmsle"],
             }
-            if st_int in meta_lookup:
-                row.update(meta_lookup[st_int])
+            if self.has_shap:
+                r0 = grp.iloc[0]
+                row.update(
+                    {
+                        "city": str(r0["city"]),
+                        "state": str(r0["state"]),
+                        "store_type": str(r0["store_type"]),
+                        "cluster": int(r0["cluster"]),
+                    }
+                )
             rows.append(row)
 
         sort_map = {
+            "accuracy": "forecast_accuracy_pct",
             "wape": "wape_pct",
+            "mae": "mae_units",
+            "rmse": "rmse_units",
+            "fill_rate": "fill_rate_pct",
+            "hit_rate": "within_15_pct_rate",
+            "win_rate": "win_rate_vs_baseline_pct",
             "bias": "bias_pct",
             "volume": "actual_units",
             "improvement": "wape_reduction_pct",
+            "unmet_units": "unmet_demand_units",
+            "excess_units": "excess_units",
             "rmsle": "rmsle",
         }
-        sort_col = sort_map.get(metric, "wape_pct")
+        sort_col = sort_map.get(metric, "forecast_accuracy_pct")
         rows.sort(key=lambda r: r[sort_col], reverse=not ascending)
         return rows[: max(1, min(53, int(top_n)))]
 
     def get_model_overview(self) -> dict[str, Any]:
-        """Return model architecture, benchmark comparison, global feature importances, and EDA highlights."""
+        """Return model architecture, full multi-metric benchmarks, segment scorecards, and EDA highlights."""
         overall_kpis = self.compute_kpis()
         eda = self.eda or {}
         eda_summary = {}
@@ -682,6 +727,8 @@ class StockwiseDataStore:
                 "best_iteration": self.metadata.get("best_iteration"),
                 "overall_kpis": overall_kpis,
                 "benchmarks": self.metadata.get("benchmarks", []),
+                "segment_scorecards": self.metadata.get("segment_scorecards", {}),
+                "metric_glossary": METRIC_GLOSSARY,
                 "top_features_by_shap": top_shap,
                 "top_features_by_splits": top_splits,
                 "eda_highlights": eda_summary,
@@ -692,6 +739,7 @@ class StockwiseDataStore:
         return {
             "model_name": "Time-Series LightGBM (Model 2 — InventoryPrediction.ipynb)",
             "overall_kpis": overall_kpis,
+            "metric_glossary": METRIC_GLOSSARY,
             "eda_highlights": eda_summary,
             "shap_available": self.has_shap,
             "what_if_available": self.has_model,
