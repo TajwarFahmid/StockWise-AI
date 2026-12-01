@@ -1,16 +1,8 @@
-# Python & environments
 .venv/
-venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
-
-# Secrets
 .env
-
-# Raw Kaggle CSVs (train.csv is >100 MB; pre-built forecasts, EDA, model & TreeSHAP artifacts are committed)
 data/raw/
-
-# OS artifacts
 .DS_Store
 Thumbs.db
